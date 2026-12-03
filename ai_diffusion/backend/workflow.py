@@ -165,6 +165,8 @@ def load_checkpoint_with_lora(w: ComfyWorkflow, checkpoint: CheckpointInput, mod
                 clip = w.load_clip(te["qwen_3vl_8b"], type="qwen_image")
             case Arch.flux3:
                 clip = w.load_clip(te["qwen_3vl_4b"], type="flux3")
+            case Arch.moss:
+                clip = w.load_clip(te["qwen_35_9b"], type="moss_image")
             case _:
                 raise RuntimeError(f"No text encoder for model architecture {arch.name}")
 
