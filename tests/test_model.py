@@ -184,6 +184,7 @@ async def test_generate_references(workflows_dir: Path):
 
         # Reference layers "b" and "c" (with a duplicate "b") via the prompt
         model.regions.positive = "Use <layer:b> and <layer:c>, repeat <layer:b>"
+
         model.generate()
 
         result = await _wait_for_enqueue(client)

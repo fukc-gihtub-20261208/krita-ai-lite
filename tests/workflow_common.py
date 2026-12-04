@@ -82,6 +82,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "Qwen Image 2.1 Turbo - Euler"
         style.cfg_scale = 1.0
         style.sampler_steps = 8
+    if arch is Arch.flux3:
+        style.sampler = "Flux 3 - Euler Simple"
+        style.cfg_scale = 1.0
+        style.sampler_steps = 16
     return style
 
 

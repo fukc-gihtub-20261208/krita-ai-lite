@@ -68,6 +68,7 @@ class Arch(Enum):
 
     flux2_4b = "Flux 2 Klein 4B"
     flux2_9b = "Flux 2 Klein 9B"
+    flux3 = "Flux 3 Klein"
     qwen = "Qwen"
     qwen_e = "Qwen Edit"
     qwen_e_p = "Qwen Edit Plus"
@@ -88,6 +89,8 @@ class Arch(Enum):
             return Arch.flux2_4b
         if string == "flux2_9b" or (string == "flux2" and model_type == "klein-9b"):
             return Arch.flux2_9b
+        if string == "flux3":
+            return Arch.flux3
         if string == "qwen-image" and "edit" in filename:
             if "2509" in filename or "2511" in filename:
                 return Arch.qwen_e_p
@@ -145,7 +148,7 @@ class Arch(Enum):
 
     @property
     def is_flux2(self):
-        return self in [Arch.flux2_4b, Arch.flux2_9b]
+        return self in [Arch.flux2_4b, Arch.flux2_9b, Arch.flux3]
 
     @property
     def is_qwen_like(self):
@@ -170,6 +173,8 @@ class Arch(Enum):
                 return ["ministral"]
             case Arch.krea2:
                 return ["qwen_3vl_4b"]
+            case Arch.flux3:
+                return ["qwen_3vl_4b"]
             case _:
                 raise ValueError(f"Unsupported architecture: {self}")
 
@@ -178,6 +183,7 @@ class Arch(Enum):
         return [
             Arch.flux2_4b,
             Arch.flux2_9b,
+            Arch.flux3,
             Arch.qwen,
             Arch.qwen_e,
             Arch.qwen_e_p,
@@ -564,6 +570,7 @@ search_paths: dict[str, list[str]] = {
 
     resource_id(ResourceKind.vae, Arch.flux2_4b, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_9b, "default"): ["flux2"],
+    resource_id(ResourceKind.vae, Arch.flux3, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.qwen, "default"): ["qwen"],
     resource_id(ResourceKind.vae, Arch.qwen_e, "default"): ["qwen"],
     resource_id(ResourceKind.vae, Arch.qwen_e_p, "default"): ["qwen"],
@@ -596,6 +603,8 @@ required_resource_ids = {
     ResourceId(ResourceKind.vae, Arch.zimage, "default"),
     ResourceId(ResourceKind.vae, Arch.flux2_4b, "default"),
     ResourceId(ResourceKind.vae, Arch.flux2_9b, "default"),
+    ResourceId(ResourceKind.text_encoder, Arch.flux3, "qwen_3vl_4b"),
+    ResourceId(ResourceKind.vae, Arch.flux3, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.ernie, "ministral"),
     ResourceId(ResourceKind.vae, Arch.ernie, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.krea2, "qwen_3vl_4b"),
