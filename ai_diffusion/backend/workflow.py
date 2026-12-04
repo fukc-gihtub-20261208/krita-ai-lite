@@ -869,7 +869,6 @@ class MiscParams(NamedTuple):
     batch_count: int
     layer_count: int
     color_match: float
-    nsfw_filter: float
 
 
 def generate(
@@ -894,7 +893,6 @@ def generate(
     out_image = scale_refine_and_decode(
         extent, w, cond, sampling, out_latent, model_orig, clip, vae, models, checkpoint.tiled_vae
     )
-    out_image = w.nsfw_filter(out_image, sensitivity=misc.nsfw_filter)
     out_image = scale_to_target(extent, w, out_image, models)
     w.send_image(out_image)
     return w
@@ -1145,7 +1143,6 @@ def inpaint(
         out_image = w.crop_image(out_image, desired_bounds)
         out_image = scale_to_target(cropped_extent, w, out_image, models)
 
-    out_image = w.nsfw_filter(out_image, sensitivity=misc.nsfw_filter)
     compositing_mask = denoise_to_compositing_mask(w, cropped_mask, params)
     out_masked = w.apply_mask(out_image, compositing_mask)
     w.send_image(out_masked)
@@ -1177,7 +1174,6 @@ def refine(
     sampler = w.sampler_custom_advanced(model, prompt, latent_batch, models.arch, **sampler_params)
     sampler = pack_latent_layers(w, sampler, misc)
     out_image = vae_decode(w, vae, sampler, checkpoint.tiled_vae)
-    out_image = w.nsfw_filter(out_image, sensitivity=misc.nsfw_filter)
     out_image = scale_to_target(extent, w, out_image, models)
     w.send_image(out_image)
     return w
@@ -1233,7 +1229,6 @@ def refine_region(
         extent, w, cond, sampling, out_latent, model_orig, clip, vae, models, checkpoint.tiled_vae
     )
     out_image = w.color_match(out_image, in_image, initial_mask, misc.color_match)
-    out_image = w.nsfw_filter(out_image, sensitivity=misc.nsfw_filter)
     out_image = scale_to_target(extent, w, out_image, models)
     if extent.target != inpaint.target_bounds.extent:
         out_image = w.crop_image(out_image, inpaint.target_bounds)
@@ -1402,7 +1397,6 @@ def upscale_tiled(
         tile_result = vae_decode(w, vae, sampler, tiled_vae)
         out_image = w.merge_image_tile(out_image, tile_layout, i, tile_result)
 
-    out_image = w.nsfw_filter(out_image, sensitivity=misc.nsfw_filter)
     if extent.initial != extent.target:
         out_image = scale(extent.initial, extent.target, ScaleMode.resize, w, out_image, models)
     w.send_image(out_image)
@@ -1745,7 +1739,6 @@ def prepare(
     i.batch_count = 1 if is_live else i.batch_count
     i.images.layer_count = layer_count if arch is Arch.qwen_l else 1
     i.color_match = 1.0 if settings.color_match else 0.0
-    i.nsfw_filter = settings.nsfw_filter
     return i
 
 
@@ -1781,7 +1774,7 @@ def create(i: WorkflowInput, models: ClientModels, comfy_mode=ComfyRunMode.serve
     """
     workflow = ComfyWorkflow(models.node_inputs, comfy_mode)
     layer_count = i.images.layer_count if i.images else 1
-    misc = MiscParams(i.batch_count, layer_count, i.color_match, i.nsfw_filter)
+    misc = MiscParams(i.batch_count, layer_count, i.color_match)
 
     if i.kind is WorkflowKind.generate:
         return generate(

@@ -196,11 +196,6 @@ class Settings(QObject):
         _("Match peripheral colors and brightness with existing content. Requires a selection."),
     )
 
-    nsfw_filter: float
-    _nsfw_filter = Setting(
-        _("NSFW Filter"), 0.0, _("Attempt to filter out images with explicit content")
-    )
-
     new_seed_after_apply: bool
     _new_seed_after_apply = Setting(
         _("Live: New Seed after Apply"),

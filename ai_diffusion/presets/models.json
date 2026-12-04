@@ -775,17 +775,6 @@
           "sha256": "724f4ff2439ed61afb86fb8a1951ec39c6220682803b4a8bd4f598cd913b1843"
         }
       ]
-    },
-    {
-      "id": "preprocessor-safetychecker-all",
-      "name": "NSFW Filter",
-      "files": [
-        {
-          "path": "custom_nodes/comfyui-tooling-nodes/safetychecker/model.safetensors",
-          "url": "https://huggingface.co/CompVis/stable-diffusion-safety-checker/resolve/refs%2Fpr%2F41/model.safetensors",
-          "sha256": "08902f19b1cfebd7c989f152fc0507bef6898c706a91d666509383122324b511"
-        }
-      ]
     }
   ],
   "deprecated": []

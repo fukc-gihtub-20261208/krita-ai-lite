@@ -1115,13 +1115,6 @@ def test_lora(qtapp, client):
     run_and_save(qtapp, client, job, "test_lora")
 
 
-def test_nsfw_filter(qtapp, client):
-    params = {"cond": ConditioningInput("nude")}
-    job = create(WorkflowKind.generate, client, canvas=Extent(512, 512), **params)
-    job.nsfw_filter = 0.8
-    run_and_save(qtapp, client, job, "test_nsfw_filter")
-
-
 def test_translation(qtapp, client):
     cond = ConditioningInput("rote (kerze) auf einer fensterbank", style="photo", language="de")
     job = create(WorkflowKind.generate, client, canvas=Extent(512, 512), cond=cond)
@@ -1327,7 +1320,6 @@ def test_inpaint_benchmark(pytestconfig, qtapp, client):
 #         2072
 #         ],
 #         "kind": "inpaint",
-#         "nsfw_filter": 0.8
 #     }
 #     """
 #     workflow = json.loads(json_text)

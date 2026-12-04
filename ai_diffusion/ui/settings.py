@@ -20,7 +20,6 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QMessageBox,
     QPushButton,
     QSpinBox,
     QStackedWidget,
@@ -207,26 +206,8 @@ class DiffusionSettings(SettingsTab):
         self.add("selection_blend", SliderSetting(S._selection_blend, self, 0, 100, suffix=" px"))
         self.add("selection_padding", SliderSetting(S._selection_padding, self, 0, 25, suffix=" %"))
         self.add("color_match", SwitchSetting(S._color_match, parent=self))
-        self.add("nsfw_filter", ComboBoxSetting(S._nsfw_filter, parent=self))
-
-        nsfw_settings = [(_("Disabled"), 0.0), (_("Basic"), 0.65), (_("Strict"), 0.8)]
-        self._widgets["nsfw_filter"].set_items(nsfw_settings)
-        DiffusionSettings._warning_shown = self._warning_shown or settings.nsfw_filter > 0
 
         self._layout.addStretch()
-
-    _warning_shown = False
-
-    def _write(self):
-        if self._widgets["nsfw_filter"].value > 0 and not self._warning_shown:
-            DiffusionSettings._warning_shown = True
-            QMessageBox.warning(
-                self,
-                _("NSFW Filter Warning"),
-                _(
-                    "The NSFW filter is a basic tool to exclude explicit content from generated images. It is NOT a guarantee and may not catch all inappropriate content. Please use responsibly and always review the generated images."
-                ),
-            )
 
 
 class InterfaceSettings(SettingsTab):

@@ -1166,11 +1166,6 @@ class ComfyWorkflow:
     def translate(self, text: str | Output):
         return self.add("ETN_Translate", 1, text=text)
 
-    def nsfw_filter(self, image: Output, sensitivity: float):
-        if sensitivity > 0:
-            return self.add("ETN_NSFWFilter", 1, image=image, sensitivity=sensitivity)
-        return image
-
     def load_image(self, image: Image | ImageCollection, alpha=False):
         if self._run_mode is ComfyRunMode.runtime:
             return self._load_image_batch(image, self._load_image_runtime, self.batch_image, alpha)
