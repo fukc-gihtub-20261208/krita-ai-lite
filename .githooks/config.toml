@@ -1,0 +1,21 @@
+# Every key is optional; defaults live in scripts/githooks.py (DEFAULTS).
+agents_max_lines = 300
+agents_nested_max_lines = 150
+agents_max_bytes = 32768         # some agent tools truncate instruction files silently
+where_to_look_max_rows = 15
+commit_types = ["feat", "fix", "docs", "refactor", "test", "chore"]
+author = ""                       # e.g. "opencode <opencode@local>"
+protected_branches = ["main", "master"]
+gate_command = ["scripts/check.sh"]   # run by pre-push
+docs_root_files = ["README.md", "ARCHITECTURE.md", "HANDOFF.md"]
+lint_exempt_files = ["docs/guides/writing-docs.md"]   # quotes the forbidden phrases, so the hygiene lint skips it
+secret_allow = []                 # regexes for known false-positive secrets; waivers live here, not in documents
+docs_dirs = ["adr", "design", "guides", "reference", "runbooks", "postmortems", "research", "performance", "assets"]
+
+[section_budgets]                 # lines per AGENTS.md section; over budget means demote, not raise
+Boundaries = 40
+Conventions = 45
+"Test design" = 40
+"Working protocol" = 60
+"Self-improvement" = 60
+Gotchas = 30
