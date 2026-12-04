@@ -1,4 +1,5 @@
 import json
+import logging
 import zlib
 from collections.abc import Iterable
 from copy import copy
@@ -775,3 +776,18 @@ def test_expand_selection():
     ]
     for node in expected:
         assert node in w, f"Node {node} not found in\n{json.dumps(w.root, indent=2)}"
+
+
+def test_group_input_satisfies_required_input(caplog):
+    node_defs = ComfyObjectInfo({
+        "GroupNode": {"input": {"required": {"images": ["IMAGE_LIST", {}]}}}
+    })
+    w = ComfyWorkflow(node_defs)
+    image = w.add("LoadImage", 1)
+
+    with caplog.at_level(logging.WARNING, logger="krita.ai_diffusion.client"):
+        w.add("GroupNode", 1, **{"images.image_1": image})
+        assert "missing required input images" not in caplog.text
+
+        w.add("GroupNode", 1, unrelated=image)
+        assert "missing required input images" in caplog.text

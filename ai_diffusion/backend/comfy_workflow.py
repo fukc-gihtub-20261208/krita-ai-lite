@@ -120,7 +120,8 @@ class ComfyWorkflow:
             for k, v in node_inputs.items():
                 if v is not None:
                     args.setdefault(k, v)
-                elif k not in args:
+                elif k not in args and not any(name.startswith(f"{k}.") for name in args):
+                    # group inputs like autogrow lists are given as "name.item"
                     log.warning(f"Node {node_name} missing required input {k} (no default)")
         return args
 
