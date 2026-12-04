@@ -234,7 +234,7 @@ changes in their own commit.
 |---|---|---|
 | Fresh checkout without submodules | pyright cannot resolve `..websockets.src`; test collection dies on import | `git submodule update --init` (done by `scripts/check.sh`) |
 | Third-party import in plugin code | passes dev tests, crashes inside Krita | runtime deps: stdlib, Qt, vendored code only (decision 2) |
-| `pytest tests --ci` in a fresh checkout | `test_client.py` errors demanding a test-server installation | the error message names the one-off install command (network + minutes); or ignore that file for unrelated work |
+| `pytest tests --ci` skips `test_client.py` / inference tests | no generation was actually verified | they skip when no ComfyUI is reachable at `127.0.0.1:8188`; run `tests/test_workflow.py` against a real server to verify generation |
 | Qt without a display | `QApplication`/libEGL import errors | `QT_QPA_PLATFORM=offscreen` (conftest and gate set it) |
 
 ## Task triage
@@ -250,8 +250,7 @@ will run, before starting.
 ## Parallel sessions
 
 - Several sessions in one checkout overwrite each other. Work in a `git worktree` per task.
-- A worktree needs its own setup: submodules, `.venv` (see gate setup), and a symlink to a shared
-  `scripts/downloads` model directory if one exists.
+- A worktree needs its own setup: submodules and `.venv` (see gate setup).
 
 ## Editing this file
 

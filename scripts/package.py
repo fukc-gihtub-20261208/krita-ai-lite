@@ -6,7 +6,6 @@ from markdown import markdown
 
 sys.path.append(str(Path(__file__).parent.parent))
 import ai_diffusion
-from ai_diffusion.backend.resources import update_model_checksums
 
 sys.path.append(str(Path(__file__).parent))
 import translation
@@ -29,8 +28,6 @@ def precheck():
     translation.update_template()
     translation.update_all()
 
-    update_model_checksums(root / "scripts" / "downloads")
-
 
 def build_package():
     precheck()
@@ -46,7 +43,6 @@ def build_package():
         return ignore_patterns(".*", "*.pyc", "__pycache__", "debugpy")(path, names)
 
     copytree(plugin_src, plugin_dst, ignore=ignore)
-    copy(root / "scripts" / "download_models.py", plugin_dst)
     copy(root / "LICENSE", plugin_dst)
     convert_markdown_to_html(root / "README.md", plugin_dst / "manual.html")
 

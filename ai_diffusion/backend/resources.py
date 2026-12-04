@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Sequence
 from enum import Enum
@@ -366,26 +365,6 @@ class ResourceId(NamedTuple):
         return ResourceId(kind, arch, identifier)
 
 
-class VerificationState(Enum):
-    not_verified = 0
-    in_progress = 1
-    verified = 2
-    mismatch = 3
-    error = 4
-
-
-class VerificationStatus(NamedTuple):
-    state: VerificationState
-    file: ModelFile
-    info: str | None = None
-
-
-class ModelRequirements(Enum):
-    none = 0
-    cuda = 2  # requires CUDA (NVIDIA only)
-    no_cuda = 3  # model alternative for hardware without CUDA support
-
-
 class ModelFile(NamedTuple):
     path: Path
     url: str
@@ -414,29 +393,12 @@ class ModelFile(NamedTuple):
             result["sha256"] = self.sha256
         return result
 
-    def verify(self, base_dir: Path):
-        if self.sha256 is None:
-            return VerificationStatus(VerificationState.not_verified, self)
-
-        try:
-            file_path = base_dir / self.path
-            assert file_path.exists(), f"File {file_path} does not exist"
-
-            actual_sha256 = compute_sha256(file_path)
-            if actual_sha256 == self.sha256:
-                return VerificationStatus(VerificationState.verified, self)
-            else:
-                return VerificationStatus(VerificationState.mismatch, self, actual_sha256)
-        except Exception as e:
-            return VerificationStatus(VerificationState.error, self, str(e))
-
 
 class ModelResource(NamedTuple):
     name: str
     id: ResourceId
     files: list[ModelFile]
     alternatives: list[Path] | None = None  # for backwards compatibility
-    requirements: ModelRequirements = ModelRequirements.none
 
     @property
     def filename(self):
@@ -486,8 +448,6 @@ class ModelResource(NamedTuple):
         }
         if self.alternatives:
             result["alternatives"] = [str(p.as_posix()) for p in self.alternatives]
-        if self.requirements is not ModelRequirements.none:
-            result["requirements"] = self.requirements.name
         return result
 
     @staticmethod
@@ -515,23 +475,11 @@ class ModelResource(NamedTuple):
             id = ResourceId.parse(id_str)
             files = [ModelFile.parse(f, id) for f in data["files"]]
             alternatives = [Path(p) for p in data.get("alternatives", [])]
-            requirements = (
-                ModelRequirements[data["requirements"]]
-                if "requirements" in data
-                else ModelRequirements.none
-            )
-            yield ModelResource(data["name"], id, files, alternatives, requirements)
+            yield ModelResource(data["name"], id, files, alternatives)
 
     @staticmethod
     def from_list(data: list[dict[str, Any]]):
         return [m for d in data for m in ModelResource.from_dict(d)]
-
-    def verify(self, base_dir: Path):
-        for file in self.files:
-            file_path = base_dir / file.path
-            if file_path.exists():
-                yield VerificationStatus(VerificationState.in_progress, file)
-                yield file.verify(base_dir)
 
 
 _models_file = Path(__file__).parent.parent / "presets" / "models.json"
@@ -576,51 +524,6 @@ def get_resource(id: ResourceId, include_deprecated=False):
     if resource := find_resource(id, include_deprecated):
         return resource
     raise ValueError(f"Resource {id.string} not found")
-
-
-def compute_sha256(file_path: Path) -> str:
-    sha256_hash = hashlib.sha256()
-    with open(file_path, "rb") as f:
-        for byte_block in iter(lambda: f.read(4096), b""):
-            sha256_hash.update(byte_block)
-    return sha256_hash.hexdigest()
-
-
-def update_model_checksums(models_path: Path):
-    modified = False
-
-    categories = ["required", "checkpoints", "upscale", "optional", "prefetch", "deprecated"]
-    for category in categories:
-        for model_idx, model in enumerate(_models_dict[category]):
-            for file_idx, file in enumerate(model["files"]):
-                file_path = models_path / file["path"]
-                if not file_path.exists():
-                    print(f"Not found: {file_path}")
-                    continue
-                if "sha256" not in file:
-                    try:
-                        checksum = compute_sha256(file_path)
-                        _models_dict[category][model_idx]["files"][file_idx]["sha256"] = checksum
-                        print(f"Added checksum for {file['path']}: {checksum}")
-                        modified = True
-                    except Exception as e:
-                        print(f"Error computing checksum for {file['path']}: {e}")
-
-    if modified:
-        with open(_models_file, "w") as f:
-            json.dump(_models_dict, f, indent=2)
-        print(f"Updated checksums written to {_models_file}")
-
-
-def verify_model_integrity(base_dir: Path | None = None):
-    if base_dir is None:
-        base_dir = Path(__file__).parent.parent.parent
-
-    verified = set()
-    for model in all_models():
-        if model.file_id not in verified:
-            yield from model.verify(base_dir)
-            verified.add(model.file_id)
 
 
 def search_path(kind: ResourceKind, arch: Arch, identifier: ControlMode | UpscalerName | str):

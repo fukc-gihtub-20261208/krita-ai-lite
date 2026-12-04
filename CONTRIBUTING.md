@@ -116,20 +116,6 @@ UI is _not_ tested. Because UI.
 
 Everything else has tests. Mostly. If effort is reasonable, tests are expected. They help being confident about making changes.
 
-### Testing the installer
+### Testing with a real server
 
-Testing changes to the installer is annoying because of the file sizes involved. There are some things that help. You can preload model files with the following script:
-```
-python scripts/download_models.py --minimal scripts/downloads
-```
-This will download the minimum required models and store them in `scripts/downloads`.
-
-The following command does some automated testing for installation and upgrade. It starts a local file server which pulls preloaded models, so it's reasonably fast and doesn't download the entire internet.
-```
-pytest tests/test_server.py --test-install -vs
-```
-You can also run the file server manually. Then you can start Krita with the `HOSTMAP` environment variable set, and it will map HuggingFace & civit.ai links to localhost.
-```
-python scripts/file_server.py
-
-HOSTMAP=1 /your/krita/install/krita
+Some tests run actual inference or connect to ComfyUI. They need a running ComfyUI server at `127.0.0.1:8188`, and skip themselves when there is none. Point the plugin - and the tests - at your own ComfyUI with the models you want to work with; the plugin never downloads or manages models itself.

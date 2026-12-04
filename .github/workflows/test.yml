@@ -68,15 +68,6 @@ jobs:
           cache: 'pip'
       - name: Dependencies
         run: pip install -r requirements.txt
-      - name: Cache models
-        uses: actions/cache@v3
-        with:
-          path: scripts/downloads
-          key: models-v4
-      - name: Download models
-        run: python scripts/download_models.py --minimal scripts/downloads
-      - name: Test installer
-        run: python -m pytest tests/test_server.py -vs --test-install
       - name: Test
         run: python -m pytest tests -vs --ci
 

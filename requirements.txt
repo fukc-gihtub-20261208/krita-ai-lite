@@ -11,20 +11,10 @@ requests
 uv
 
 # Testing
-aiohttp
-anyio
-truststore
-python-dotenv
 markdown
 numpy
 pytest
 pytest-asyncio
 psutil
-tqdm
 PyQt6
 Pillow
-
-# Service
-ndjson
-ujson
-boto3
