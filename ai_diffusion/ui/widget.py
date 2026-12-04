@@ -2,16 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from itertools import chain
-from typing import Any, ClassVar, cast
+from typing import ClassVar, cast
 
 from krita import DoubleSliderSpinBox, Krita
-from PyQt6.QtCore import QEvent, QMetaObject, QSize, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QEvent, QMetaObject, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import (
     QAction,
     QCloseEvent,
     QColor,
-    QDesktopServices,
-    QEnterEvent,
     QFontMetrics,
     QGuiApplication,
     QIcon,
@@ -52,7 +50,7 @@ from ..backend.client import filter_supported_styles, resolve_arch
 from ..backend.workflow import apply_strength, snap_to_percent
 from ..localization import translate as _
 from ..model.connection import ConnectionState
-from ..model.jobs import JobKind, JobState
+from ..model.jobs import JobState
 from ..model.model import (
     DocumentModel,
     Error,
@@ -933,13 +931,10 @@ def _get_width_dip(s: QPaintDevice):
 class GenerateButton(QPushButton):
     ctrl_clicked = pyqtSignal()
 
-    def __init__(self, kind: JobKind, parent: QWidget):
+    def __init__(self, parent: QWidget):
         super().__init__(parent)
         self.model = root.active_model
         self._operation = _("Generate")
-        self._kind = kind
-        self._cost = 0
-        self._cost_icon = theme.icon("interstice")
         self._seed_icon = theme.icon("seed")
         self._resolution_icon = theme.icon("resolution-multiplier")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
@@ -956,13 +951,6 @@ class GenerateButton(QPushButton):
     def minimumSizeHint(self):
         fm = self.fontMetrics()
         return QSize(fm.horizontalAdvance(self._operation) + 40, 12 + int(1.3 * fm.height()))
-
-    def enterEvent(self, event: QEnterEvent | None):
-        if (client := root.connection.client_if_connected) and client.user:
-            self._cost = self.model.estimate_cost(self._kind)
-
-    def leaveEvent(self, a0: QEvent | None):
-        self._cost = 0
 
     def mouseReleaseEvent(self, e: QMouseEvent | None):
         if (
@@ -1000,34 +988,16 @@ class GenerateButton(QPushButton):
         content_rect = content_rect.adjusted(pixmap_width + 5, 0, 0, 0)
         style.drawItemText(painter, content_rect, align, self.palette(), True, self._operation)
 
-        cost_width = 0
-        if is_hover and self._cost > 0:
-            pixmap = self._cost_icon.pixmap(fm.height())
-            text_width = fm.horizontalAdvance(str(self._cost))
-            cost_width = text_width + 16 + pixmap_width
-            cost_rect = rect.adjusted(rect.width() - cost_width, 0, 0, 0)
-            painter.setOpacity(0.3)
-            painter.drawLine(
-                cost_rect.left(), cost_rect.top() + 6, cost_rect.left(), cost_rect.bottom() - 6
-            )
-            painter.setOpacity(0.7)
-            cost_rect = cost_rect.adjusted(6, 0, 0, 0)
-            style.drawItemText(painter, cost_rect, align, self.palette(), True, str(self._cost))
-            cost_rect = cost_rect.adjusted(text_width + 4, 0, 0, 0)
-            style.drawItemPixmap(painter, cost_rect, align, pixmap)
-
         seed_width = 0
         if is_hover and self.model.fixed_seed:
             pixmap = self._seed_icon.pixmap(fm.height())
             seed_width = pixmap_width + 4
-            seed_rect = rect.adjusted(rect.width() - cost_width - seed_width, 0, 0, 0)
+            seed_rect = rect.adjusted(rect.width() - seed_width, 0, 0, 0)
             style.drawItemPixmap(painter, seed_rect, align, pixmap)
 
         if is_hover and self.model.resolution_multiplier != 1:
             pixmap = self._resolution_icon.pixmap(fm.height())
-            resolution_rect = rect.adjusted(
-                rect.width() - cost_width - seed_width - pixmap_width - 4, 0, 0, 0
-            )
+            resolution_rect = rect.adjusted(rect.width() - seed_width - pixmap_width - 4, 0, 0, 0)
             style.drawItemPixmap(painter, resolution_rect, align, pixmap)
 
 
@@ -1052,23 +1022,15 @@ class ErrorBox(QFrame):
         self._copy_button.setAutoRaise(True)
         self._copy_button.clicked.connect(self._copy_error)
 
-        self._recharge_button = QToolButton(self)
-        self._recharge_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._recharge_button.setText(_("Charge"))
-        self._recharge_button.setIcon(theme.icon("interstice"))
-        self._recharge_button.clicked.connect(self._recharge)
-
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)
         layout.addWidget(self._label)
         layout.addWidget(self._copy_button)
-        layout.addWidget(self._recharge_button)
 
         self.reset()
 
     def reset(self, color: str = theme.red):
         self._copy_button.setVisible(False)
-        self._recharge_button.setVisible(False)
         self._label.setStyleSheet(f"color: {color};")
         if color == theme.red:
             self.setStyleSheet("QFrame#errorBox { border: 1px solid #a01020; }")
@@ -1085,9 +1047,7 @@ class ErrorBox(QFrame):
         self.reset()
         self._error = error
         self._original_error = error.message if error else ""
-        if error.kind is ErrorKind.insufficient_funds:
-            self._show_payment_error(error.data)
-        elif error.kind.is_warning:
+        if error.kind.is_warning:
             self._show_warning(error.kind, error.message)
         elif error:
             self._show_error(error.message)
@@ -1114,36 +1074,15 @@ class ErrorBox(QFrame):
     def _show_warning(self, kind: ErrorKind, text: str):
         self.reset(theme.yellow)
         if kind is ErrorKind.incompatible_lora:
-            text = (
-                _(
-                    "Selected LoRA model could not be applied. Please make sure it is compatible with the checkpoint base model you are using."
-                )
-                + " <a href='https://docs.interstice.cloud/base-models'>"
-                + _("Learn more")
-                + "</a>"
+            text = _(
+                "Selected LoRA model could not be applied. Please make sure it is compatible with the checkpoint base model you are using."
             )
         self._label.setText(text)
-        self.setVisible(True)
-
-    def _show_payment_error(self, data: dict[str, Any] | None):
-        self.reset(theme.yellow)
-        message = "Insufficient funds"
-        if data:
-            message = _(
-                "Insufficient funds - generation would cost {cost} tokens. Remaining tokens: {tokens}",
-                cost=data["cost"],
-                tokens=data["credits"],
-            )
-        self._label.setText(message)
-        self._recharge_button.setVisible(True)
         self.setVisible(True)
 
     def _copy_error(self):
         if clipboard := QGuiApplication.clipboard():
             clipboard.setText(self._original_error)
-
-    def _recharge(self):
-        QDesktopServices.openUrl(QUrl("https://www.interstice.cloud/user"))
 
 
 def create_wide_tool_button(icon_name: str, text: str, parent=None):

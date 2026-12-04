@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import itertools
 import re
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,11 +11,10 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from .. import platform_tools, util
 from ..backend.client import ClientMessage
 from ..backend.comfy_client import ComfyClient
-from ..backend.server import Server, ServerState
 from ..document import Document, KritaDocument
 from ..files import File, FileFormat, FileLibrary, FileSource
 from ..persistence import ModelSync, RecentlyUsedSync, import_prompt_from_file
-from ..settings import ServerMode, settings
+from ..settings import Settings, settings
 from ..ui.theme import checkpoint_icon
 from ..util import client_logger as log
 from .connection import Connection, ConnectionState
@@ -41,7 +38,6 @@ class Root(QObject):
         super().__init__()
 
     def init(self):
-        self._server = Server(settings.server_path)
         self._connection = Connection()
         self._files = FileLibrary.load()
         self._workflows = WorkflowCollection(self._connection)
@@ -88,10 +84,6 @@ class Root(QObject):
         return self._connection
 
     @property
-    def server(self):
-        return self._server
-
-    @property
     def files(self) -> FileLibrary:
         return self._files
 
@@ -109,49 +101,36 @@ class Root(QObject):
             return model
         return self._null_model
 
-    async def autostart(self, signal_server_change: Callable):
+    async def autostart(self):
         connection = self._connection
         try:
-            if (
-                settings.server_mode is ServerMode.managed
-                and self._server.state is ServerState.stopped
-            ):
-                url = await self._server.start()
-                signal_server_change()
-                client = ComfyClient(url)
-                await connection._connect(client)
-                signal_server_change()
-            elif settings.server_mode is ServerMode.cloud:
-                if client := connection.create_client(settings):
-                    await connection._connect(client)
-            elif settings.server_mode in [ServerMode.undefined, ServerMode.external]:
+            if settings.server_url == Settings._server_url.default:
+                # Unconfigured: probe well-known local ports once each
+                urls = [settings.server_url, "127.0.0.1:8000"]  # ComfyUI Desktop default port
+                retries = 1
+            else:
                 urls = [settings.server_url]
-                if settings.server_mode is ServerMode.undefined:
-                    urls.append("127.0.0.1:8000")  # ComfyUI Desktop default port
-                    retries = 1
-                else:
-                    retries = 5
-                for url, retry in itertools.product(urls, range(retries)):
+                retries = 5
+            for url in urls:
+                for retry in range(retries):
                     client = ComfyClient(url)
                     await connection._connect(client)
                     if connection.state is ConnectionState.connected:
-                        settings.server_url = url
+                        if url != settings.server_url:
+                            settings.server_url = url
+                            settings.save()
                         break
-                    elif (
-                        connection.error_kind != "network"
-                        or urls[0] != settings.server_url
-                        or settings.server_mode not in [ServerMode.undefined, ServerMode.external]
-                    ):
+                    elif connection.error_kind != "network":
                         break
                     await asyncio.sleep(5 * (retry + 1))
-                if settings.server_mode is ServerMode.undefined:
-                    if connection.state is ConnectionState.connected:
-                        settings.server_mode = ServerMode.external
-                        settings.save()
-                    else:
-                        connection.state = ConnectionState.disconnected
-                        connection.error = ""
-                        settings.server_mode = ServerMode.cloud
+                if connection.state is ConnectionState.connected:
+                    break
+            if (
+                connection.state is not ConnectionState.connected
+                and settings.server_url == Settings._server_url.default
+            ):
+                connection.state = ConnectionState.disconnected
+                connection.error = ""
         except Exception as e:
             log.warning(f"Failed to launch/connect server at startup: {e}")
 
@@ -231,16 +210,12 @@ def collect_diagnostics(redact_user=True):
     out += "-------------------------------------\n"
     out += "Settings:\n"
     for name, value in settings:
-        if name in ("access_token", "server_authorization") or value == settings.access_token:
+        if name == "server_authorization":
             value = "<redacted>"
         out += f"  {name}: {value}\n"
     out += "-------------------------------------\n"
     out += "Client Log:\n"
     out += _read_log(util.log_dir / "client.log", last_n=300)
-    if settings.server_mode is ServerMode.managed:
-        out += "\n-------------------------------------\n"
-        out += "Server Log:\n"
-        out += _read_log(util.log_dir / "server.log", last_n=300)
 
     if redact_user:
         user_name = None

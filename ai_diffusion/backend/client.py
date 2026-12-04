@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import AsyncGenerator, Callable, Iterable
@@ -9,12 +8,9 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Generic, NamedTuple, TypeVar
 
-from PyQt6.QtCore import QObject, pyqtSignal
-
 from ..files import FileFormat, FileLibrary
 from ..image import ImageCollection, Point
 from ..localization import translate as _
-from ..model.properties import ObservableProperties, Property
 from ..settings import PerformanceSettings
 from ..style import Style
 from ..util import PluginError, ensure
@@ -39,7 +35,6 @@ class ClientEvent(Enum):
     upload = 7
     published = 8
     output = 9
-    payment_required = 10
 
 
 class TextOutput(NamedTuple):
@@ -78,31 +73,6 @@ class ClientMessage(NamedTuple):
     images: ImageCollection | None = None
     result: ClientOutput | None = None
     error: str | None = None
-
-
-class User(QObject, ObservableProperties):
-    id: str
-    name: str
-    images_generated = Property(0)
-    credits = Property(0)
-
-    images_generated_changed = pyqtSignal(int)
-    credits_changed = pyqtSignal(int)
-
-    def __init__(self, id: str, name: str):
-        super().__init__()
-        self.id = id
-        self.name = name
-
-
-class News(NamedTuple):
-    text: str
-    digest: str
-
-    @staticmethod
-    def create(text: str):
-        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-        return News(text, digest)
 
 
 class DeviceInfo(NamedTuple):
@@ -425,14 +395,6 @@ class Client(ABC):
 
     async def disconnect(self):
         return
-
-    @property
-    def user(self) -> User | None:
-        return None
-
-    @property
-    def news(self) -> News | None:
-        return None
 
     @property
     def missing_resources(self) -> MissingResources | None:

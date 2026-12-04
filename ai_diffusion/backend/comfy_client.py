@@ -141,10 +141,9 @@ class ComfyClient(Client):
 
     default_url = "http://127.0.0.1:8188"
 
-    def __init__(self, url: str, access_token: str = ""):
+    def __init__(self, url: str):
         self.url = url
         self.models = ClientModels()
-        self._token = access_token
         self._requests = RequestManager()
         self._id = str(uuid.uuid4())
         self._active_job: JobInfo | None = None
@@ -169,7 +168,7 @@ class ComfyClient(Client):
 
         # Try to establish websockets connection
         wsurl = websocket_url(self.url)
-        wsargs = websocket_args(self._token)
+        wsargs = websocket_args(settings.server_authorization)
         try:
             async with websockets.connect(f"{wsurl}/ws?clientId={self._id}", **wsargs):
                 pass

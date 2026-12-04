@@ -18,31 +18,30 @@ from ai_diffusion.backend.client import ClientEvent, resolve_arch
 from ai_diffusion.backend.comfy_client import ComfyClient, parse_url, websocket_url
 from ai_diffusion.backend.network import NetworkError
 from ai_diffusion.backend.resources import ControlMode
-from ai_diffusion.backend.server import Server, ServerBackend, ServerState
 from ai_diffusion.files import File, FileFormat, FileLibrary
 from ai_diffusion.image import Extent
-from ai_diffusion.platform_tools import get_cuda_devices
 from ai_diffusion.style import Arch, Style
 from ai_diffusion.util import ensure
 
-from .config import default_checkpoint, server_dir
+from .config import default_checkpoint
 from .conftest import qtapp
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture()
 def comfy_server(qtapp):
-    backend = ServerBackend.cpu
-    if len(get_cuda_devices()) > 0:
-        backend = ServerBackend.cuda
+    """URL of a reachable ComfyUI server, or skip the test."""
+    url = ComfyClient.default_url
+    client = ComfyClient(url)
 
-    server = Server(str(server_dir), backend)
-    assert server.state is ServerState.stopped, (
-        f"Expected server installation at {server_dir}. To create the default installation run"
-        " `pytest tests/test_server.py --test-install`"
-    )
-    qtapp.run(server.start(port=8189))
-    yield server
-    qtapp.run(server.stop())
+    async def probe():
+        await client.connect()
+        await client.disconnect()
+
+    try:
+        qtapp.run(probe())
+    except Exception as e:
+        pytest.skip(f"No ComfyUI server reachable at {url}: {e!s}")
+    yield url
 
 
 def make_default_work(size=512, steps=20):
@@ -64,9 +63,8 @@ async def test_connect_bad_url(comfy_server):
 
 @pytest.mark.parametrize("cancel_point", ["after_enqueue", "after_start", "after_sampling"])
 @qtapp
-async def test_cancel(comfy_server: Server, cancel_point):
-    assert comfy_server.url is not None
-    client = ComfyClient(comfy_server.url)
+async def test_cancel(comfy_server: str, cancel_point):
+    client = ComfyClient(comfy_server)
     await client.connect()
     async for _ in client.discover_models(refresh=False):
         pass
@@ -116,13 +114,12 @@ async def test_cancel(comfy_server: Server, cancel_point):
 
 
 @qtapp
-async def test_disconnect(comfy_server: Server):
+async def test_disconnect(comfy_server: str):
     async def listen(client: ComfyClient):
         async for msg in client.listen():
             assert msg.event is ClientEvent.connected
 
-    assert comfy_server.url is not None
-    client = ComfyClient(comfy_server.url)
+    client = ComfyClient(comfy_server)
     await client.connect()
     task = eventloop._loop.create_task(listen(client))
     task.cancel()
@@ -173,9 +170,8 @@ def check_resolve_sd_version(client: ComfyClient, arch: Arch):
 
 
 @qtapp
-async def test_info(pytestconfig, comfy_server: Server):
-    assert comfy_server.url is not None
-    client = ComfyClient(comfy_server.url)
+async def test_info(pytestconfig, comfy_server: str):
+    client = ComfyClient(comfy_server)
     await client.connect()
     async for _ in client.discover_models(refresh=False):
         pass
@@ -187,15 +183,14 @@ async def test_info(pytestconfig, comfy_server: Server):
 
 
 @qtapp
-async def test_upload_lora(comfy_server: Server, tmp_path: Path):
+async def test_upload_lora(comfy_server: str, tmp_path: Path):
     lora_path = tmp_path / "test-lora.safetensors"
     lora_path.write_bytes(b"testdata" * 1024 * 1024)
 
     files = FileLibrary.instance()
     file = files.loras.add(File.local(lora_path, compute_hash=True))
 
-    assert comfy_server.url is not None
-    client = ComfyClient(comfy_server.url)
+    client = ComfyClient(comfy_server)
     await client.connect()
     if file.id in client.models.loras:
         client.models.loras.remove(file.id)

@@ -504,14 +504,14 @@ def main():
     settings.load()
     root.init()
 
-    settings_dialog = SettingsDialog(root.server)
+    settings_dialog = SettingsDialog()
     dock = ImageDiffusionWidget()
     controls = ControlPane(dock)
 
     k = krita.Krita.instance()
     k.action("ai_diffusion_settings").triggered.connect(settings_dialog.show)
     if not args.no_connect:
-        eventloop.run(root.autostart(settings_dialog.connection.update_ui))
+        eventloop.run(root.autostart())
 
     container = QWidget()
     container.setWindowTitle("AI Image Generation – design preview")

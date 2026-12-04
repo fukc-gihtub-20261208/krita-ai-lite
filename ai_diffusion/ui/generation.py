@@ -774,7 +774,7 @@ class GenerationWidget(QWidget):
         self.custom_inpaint = CustomInpaintWidget(self)
         layout.addWidget(self.custom_inpaint)
 
-        self.generate_button = GenerateButton(JobKind.diffusion, self)
+        self.generate_button = GenerateButton(self)
 
         self.inpaint_mode_button = QToolButton(self)
         self.inpaint_mode_button.setArrowType(Qt.ArrowType.DownArrow)

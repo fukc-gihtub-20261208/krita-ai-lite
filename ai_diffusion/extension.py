@@ -44,17 +44,16 @@ class AIToolsExtension(Extension):
         eventloop.setup()
         settings.load()
         root.init()
-        self._settings_dialog = SettingsDialog(root.server)
+        self._settings_dialog = SettingsDialog()
 
         notifier = Krita.instance().notifier()
         notifier.setActive(True)
         notifier.applicationClosing.connect(self.shutdown)  # type: ignore
 
     def setup(self):
-        eventloop.run(root.autostart(self._settings_dialog.connection.update_ui))
+        eventloop.run(root.autostart())
 
     def shutdown(self):
-        root.server.terminate()
         eventloop.stop()
 
     def _create_action(self, window: Window, name: str, func: Callable[[], None]):

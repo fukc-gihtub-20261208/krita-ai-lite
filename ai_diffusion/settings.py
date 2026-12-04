@@ -10,36 +10,8 @@ from typing import Any, ClassVar, NamedTuple
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from .localization import translate as _
-from .platform_tools import is_macos, is_windows
 from .util import client_logger as log
 from .util import encode_json, read_json_with_comments, user_data_dir
-
-
-class ServerMode(Enum):
-    undefined = -1
-    managed = 0
-    external = 1
-    cloud = 2
-
-
-class ServerBackend(Enum):
-    cpu = (_("Run on CPU"), True)
-    cuda = (_("Use CUDA (NVIDIA GPU)"), not is_macos)
-    mps = (_("Use MPS (Metal Performance Shader)"), is_macos)
-    directml = (_("Use DirectML (GPU)"), is_windows)
-    xpu = (_("Use XPU (Intel GPU)"), not is_macos)
-    rocm = (_("Use ROCm (AMD GPU)"), not is_macos)
-
-    @staticmethod
-    def supported():
-        return [b for b in ServerBackend if b.value[1]]
-
-    @staticmethod
-    def default():
-        if is_macos:
-            return ServerBackend.mps
-        else:
-            return ServerBackend.cuda
 
 
 class GenerationFinishedAction(Enum):
@@ -68,7 +40,6 @@ class PerformancePreset(Enum):
     low = _("GPU low (up to 6GB)")
     medium = _("GPU medium (6GB to 12GB)")
     high = _("GPU high (more than 12GB)")
-    cloud = _("Cloud")
     custom = _("Custom")
 
 
@@ -175,38 +146,12 @@ class Settings(QObject):
         _("Enable Automatic Updates"), True, _("Check for new versions of the plugin on startup")
     )
 
-    server_mode: ServerMode
-    _server_mode = Setting(
-        _("Server Management"),
-        ServerMode.undefined,
-        _("To generate images, the plugin connects to a ComfyUI server"),
-    )
-
-    access_token: str
-    _access_token = Setting(_("Cloud Access Token"), "")
-
-    server_path: str
-    _server_path = Setting(
-        _("Server Path"),
-        str(user_data_dir / "server"),
-        _(
-            "Directory where ComfyUI will be installed. At least {size} GB of free disk space is required for a minimal installation."
-        ).format(size=16),
-    )
 
     server_url: str
     _server_url = Setting(
         _("Server URL"),
         "127.0.0.1:8188",
         _("URL used to connect to a running ComfyUI server. Default is 127.0.0.1:8188 (local)."),
-    )
-
-    server_backend: ServerBackend
-    _server_backend = Setting(_("Server Backend"), ServerBackend.default())
-
-    server_arguments: str
-    _server_arguments = Setting(
-        _("Server Arguments"), "", _("Additional command line arguments passed to the server")
     )
 
     server_authorization: str
@@ -479,11 +424,6 @@ class Settings(QObject):
             resolution_multiplier=1.0,
             max_pixel_count=8,
         ),
-        PerformancePreset.cloud: PerformancePresetSettings(
-            batch_size=8,
-            resolution_multiplier=1.0,
-            max_pixel_count=6,
-        ),
     }
 
     debug_dump_workflow: bool
@@ -496,9 +436,6 @@ class Settings(QObject):
     document_defaults: dict[str, Any]
     _document_defaults = Setting(_("Document Defaults"), {}, _("Recently used document settings"))
 
-    last_news: str
-    _last_news = Setting("Last seen news digest", "")
-
     # Folder where intermediate images are stored for debug purposes (default: None)
     debug_image_folder = os.environ.get("KRITA_AI_DIFFUSION_DEBUG_IMAGE")
 
@@ -508,7 +445,7 @@ class Settings(QObject):
 
     def __init__(self):
         super().__init__()
-        self.restore(init=True)
+        self.restore()
 
     def __getattr__(self, name: str):
         if name in self._values:
@@ -526,12 +463,10 @@ class Settings(QObject):
         else:
             object.__setattr__(self, name, value)
 
-    def restore(self, init=False):
+    def restore(self):
         self.__dict__["_values"] = {
             k[1:]: v.default for k, v in Settings.__dict__.items() if isinstance(v, Setting)
         }
-        if not init:
-            self.server_mode = ServerMode.managed
 
     def save(self, path: Path | None = None):
         path = self.default_path or path

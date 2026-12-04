@@ -3,21 +3,18 @@ from __future__ import annotations
 from typing import cast
 
 from krita import Krita
-from PyQt6.QtCore import QMetaObject, QSize, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import (
-    QColor,
     QCursor,
     QDesktopServices,
     QFontDatabase,
     QFontMetrics,
     QGuiApplication,
-    QPainter,
 )
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -27,28 +24,22 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QStackedWidget,
-    QStyle,
-    QStyleOption,
     QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
-from .. import __version__, eventloop, util
+from .. import __version__, util
 from ..backend import resources
-from ..backend.client import Client, MissingResources, User
-from ..backend.cloud_client import CloudClient
+from ..backend.client import Client, MissingResources
 from ..backend.resources import Arch, ResourceId
-from ..backend.server import Server, ServerState
 from ..localization import Localization
 from ..localization import translate as _
 from ..model.connection import ConnectionState, apply_performance_preset
-from ..model.properties import Binding
 from ..model.root import collect_diagnostics, root
 from ..model.updates import UpdateState
-from ..settings import ImageFileFormat, PerformancePreset, ServerMode, Settings, settings
+from ..settings import ImageFileFormat, PerformancePreset, Settings, settings
 from ..style import Style
-from .server import ServerWidget
 from .settings_widgets import (
     ComboBoxSetting,
     FileListSetting,
@@ -61,465 +52,27 @@ from .style import StylePresets
 from .theme import add_header, green, grey, logo, prompt_max_line_count, red, yellow
 
 
-class InitialSetupWidget(QWidget):
-    finished = pyqtSignal(ServerMode)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-        layout = QVBoxLayout()
-        layout.setContentsMargins(12, 12, 12, 0)
-        self.setLayout(layout)
-
-        label_title = QLabel("<b>" + _("Welcome to Image Generation in Krita") + "</b>", self)
-        label_sub = QLabel(
-            _(
-                "To create images, the plugin needs to connect to a backend server. Please choose one of the options below (you can always switch later)."
-            ),
-            self,
-        )
-        label_sub.setWordWrap(True)
-        layout.addWidget(label_title)
-        layout.addWidget(label_sub)
-        layout.addSpacing(20)
-
-        def add_option(title: str, desc_text: str, button_text: str, mode: ServerMode):
-            header = QLabel("<b>" + title + "</b>", self)
-            desc = QLabel(desc_text, self)
-            desc.setMaximumWidth(600)
-            desc.setWordWrap(True)
-            button = QPushButton(button_text, self)
-            button.setMinimumHeight(int(1.3 * button.sizeHint().height()))
-            button.setMaximumWidth(300)
-            button.clicked.connect(self._choose(mode))
-            layout.addWidget(header)
-            layout.addWidget(desc)
-            layout.addWidget(button)
-            layout.addSpacing(16)
-
-        add_option(
-            _("Option {number}", number=1) + ": " + _("Online Service"),
-            _(
-                "Generate images via {link}. Create an account to get started. No local installation or powerful hardware needed.",
-                link="<a href='https://www.interstice.cloud'>interstice.cloud</a>",
-            ),
-            _("Login or Sign up"),
-            ServerMode.cloud,
-        )
-        add_option(
-            _("Option {number}", number=2) + ": " + _("Local Managed Server"),
-            _(
-                "Install and run a local ComfyUI server on your machine. Installation and updates are performed automatically by the plugin. Requires a compatible GPU (NVIDIA with at least 6GB VRAM recommended)."
-            ),
-            _("Start Installation"),
-            ServerMode.managed,
-        )
-        add_option(
-            _("Option {number}", number=3) + ": " + _("Custom ComfyUI"),
-            _(
-                "Connect to an existing installation of ComfyUI. It can be on the same machine, or a remote machine over the network. You are responsible to setup ComfyUI and install required custom nodes and models."
-            )
-            + "<br><a href='https://docs.interstice.cloud/comfyui-setup'>ComfyUI Setup Guide</a>",
-            _("Connect via URL"),
-            ServerMode.external,
-        )
-        layout.addStretch()
-
-    def _choose(self, mode: ServerMode):
-        def handler():
-            settings.server_mode = mode
-            settings.save()
-            self.finished.emit(mode)
-
-        return handler
-
-
-class UserWidget(QFrame):
-    _user: User | None = None
-    _connections: list[QMetaObject.Connection | Binding]
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._connections = []
-
-        self.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Raised)
-        self.setLineWidth(2)
-        self.setVisible(False)
-
-        layout = QVBoxLayout()
-        self.setLayout(layout)
-
-        self._user_name = QLabel("", self)
-        self._user_name.setStyleSheet("font-weight:bold")
-        user_name_layout = QHBoxLayout()
-        user_name_layout.addWidget(QLabel(_("Account:"), self), 0)
-        user_name_layout.addWidget(self._user_name, 1)
-        layout.addLayout(user_name_layout)
-
-        self._images_generated = QLabel("", self)
-        image_count_layout = QHBoxLayout()
-        image_count_layout.addWidget(QLabel(_("Total generated:"), self), 0)
-        image_count_layout.addWidget(self._images_generated, 1)
-        layout.addLayout(image_count_layout)
-
-        self._tokens_remaining = QLabel("", self)
-        self._tokens_remaining.setStyleSheet("font-weight:bold")
-        image_remaining_layout = QHBoxLayout()
-        image_remaining_layout.addWidget(QLabel(_("Image tokens remaining:"), self), 0)
-        image_remaining_layout.addWidget(self._tokens_remaining, 1)
-        layout.addLayout(image_remaining_layout)
-        layout.addSpacing(8)
-
-        buy_layout = QHBoxLayout()
-        layout.addLayout(buy_layout)
-
-        self._buy_tokens5000_button = QPushButton(_("Buy Tokens") + " (5000)", self)
-        self._buy_tokens5000_button.clicked.connect(lambda: self._buy_tokens("5000"))
-        buy_layout.addWidget(self._buy_tokens5000_button, 1)
-
-        self._buy_tokens15000_button = QPushButton(_("Buy Tokens") + " (15000)", self)
-        self._buy_tokens15000_button.clicked.connect(lambda: self._buy_tokens("15000"))
-        buy_layout.addWidget(self._buy_tokens15000_button, 1)
-
-        self._account_button = QPushButton(_("View Account"), self)
-        self._account_button.setMinimumWidth(200)
-        self._account_button.clicked.connect(self._view_account)
-        layout.addWidget(self._account_button)
-
-        self._logout_button = QPushButton(_("Sign out"), self)
-        self._logout_button.setMinimumWidth(200)
-        self._logout_button.clicked.connect(self._logout)
-        layout.addWidget(self._logout_button)
-
-    @property
-    def user(self):
-        return self._user
-
-    @user.setter
-    def user(self, user: User | None):
-        if self._user is not user:
-            Binding.disconnect_all(self._connections)
-            self.setVisible(user is not None)
-
-            self._user = user
-            if user is not None:
-                self._user_name.setText(user.name)
-                self._connections = [
-                    user.images_generated_changed.connect(self._update_counts),
-                    user.credits_changed.connect(self._update_counts),
-                ]
-                self._update_counts()
-
-    def _update_counts(self):
-        user = util.ensure(self.user)
-        self._images_generated.setText(str(user.images_generated))
-        self._tokens_remaining.setText(str(user.credits))
-
-    def _view_account(self):
-        QDesktopServices.openUrl(QUrl(CloudClient.default_web_url + "/user"))
-
-    def _buy_tokens(self, amount: str):
-        QDesktopServices.openUrl(QUrl(f"{CloudClient.default_web_url}/checkout/tokens{amount}"))
-
-    def _logout(self):
-        eventloop.run(self._disconnect_and_logout())
-
-    async def _disconnect_and_logout(self):
-        await root.connection.disconnect()
-        settings.access_token = ""
-        settings.save()
-
-
-class CloudWidget(QWidget):
-    value_changed = pyqtSignal()
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        layout = QVBoxLayout()
-        layout.setContentsMargins(0, 12, 4, 4)
-        self.setLayout(layout)
-
-        service_url = CloudClient.default_web_url
-        service_url_text = (
-            service_url.removeprefix("https://").removeprefix("www.").removesuffix("/")
-        )
-        header = QLabel(f"<b>{service_url_text}</b>", self)
-        service_label = QLabel(f"<a href='{service_url}'>Visit Website</a>", self)
-        service_label.setOpenExternalLinks(True)
-        layout.addWidget(header)
-        layout.addWidget(service_label)
-
-        self._connection_status = QLabel(self)
-        self._connection_status.setWordWrap(True)
-        self._connection_status.setTextFormat(Qt.TextFormat.RichText)
-        layout.addWidget(self._connection_status)
-
-        self.connect_button = QPushButton(_("Login"), self)
-        self.connect_button.setMinimumWidth(200)
-        self.connect_button.setMinimumHeight(int(1.3 * self.connect_button.sizeHint().height()))
-        self.connect_button.clicked.connect(self._connect)
-
-        self._sign_out_button = QPushButton(_("Sign out"), self)
-        self._sign_out_button.setVisible(False)
-        self._sign_out_button.setMinimumWidth(200)
-        self._sign_out_button.clicked.connect(self._sign_out)
-
-        self._user_widget = UserWidget(self)
-
-        buttons_layout = QVBoxLayout()
-        buttons_layout.addWidget(self.connect_button)
-        buttons_layout.addWidget(self._sign_out_button)
-
-        connect_layout = QHBoxLayout()
-        connect_layout.addLayout(buttons_layout)
-        connect_layout.addWidget(self._user_widget)
-        connect_layout.addStretch()
-        layout.addLayout(connect_layout)
-
-        layout.addStretch()
-
-    def update_connection_state(self, state: ConnectionState):
-        is_connected = state == ConnectionState.connected
-        self.connect_button.setVisible(not is_connected)
-        self._sign_out_button.setVisible(False)
-        self._user_widget.user = root.connection.user
-
-        if state in [ConnectionState.auth_missing, ConnectionState.auth_error]:
-            self.connect_button.setText(_("Sign in"))
-            self.connect_button.setEnabled(True)
-            self._connection_status.setText(_("Disconnected"))
-            self._connection_status.setStyleSheet(f"color: {grey}; font-style:italic")
-        elif state is ConnectionState.auth_pending:
-            self.connect_button.setText(_("Sign in"))
-            self.connect_button.setEnabled(False)
-            self._connection_status.setText(_("Waiting for sign-in to complete..."))
-            self._connection_status.setStyleSheet(f"color: {yellow}; font-weight:bold")
-            self._connection_status.setVisible(True)
-        elif state is ConnectionState.connected:
-            self._connection_status.setText(_("Connected"))
-            self._connection_status.setStyleSheet(f"color: {green}; font-weight:bold")
-            self._user_widget.user = root.connection.user
-        else:
-            can_connect = state in [ConnectionState.disconnected, ConnectionState.error]
-            self.connect_button.setEnabled(can_connect)
-            self.connect_button.setText(_("Connect") if can_connect else _("Connected"))
-            self._connection_status.setText(_("Disconnected"))
-            self._connection_status.setStyleSheet(f"color: {grey}; font-style:italic")
-
-        if state in [ConnectionState.error, ConnectionState.auth_error]:
-            error = root.connection.error or "Unknown error"
-            self._connection_status.setText(f"<b>Error</b>: {error.removeprefix('Error: ')}")
-            self._connection_status.setStyleSheet(f"color: {red}; font-weight:bold")
-            self._connection_status.setVisible(True)
-            if settings.access_token:
-                self._sign_out_button.setVisible(True)
-
-    def _connect(self):
-        connection = root.connection
-        if connection.state in [ConnectionState.auth_missing, ConnectionState.auth_error]:
-            connection.sign_in()
-        else:
-            if client := connection.create_client(settings):
-                connection.connect(client)
-
-    def _sign_out(self):
-        settings.access_token = ""
-        settings.save()
-
-
-_server_mode_text = {
-    ServerMode.undefined: "Undefined",
-    ServerMode.cloud: _("Online Service"),
-    ServerMode.managed: _("Local Managed Server"),
-    ServerMode.external: _("Custom Server"),
-}
-_server_mode_status = {
-    "signed_out": (_("Signed out"), grey),
-    "not_installed": (_("Not installed"), grey),
-    "not_running": (_("Not running"), grey),
-    "not_connected": (_("Not connected"), grey),
-    "connecting": (_("Connecting"), yellow),
-    "connected": (_("Connected"), green),
-    "error": (_("Error"), red),
-}
-
-
-class ServerModeButton(QPushButton):
-    toggled = pyqtSignal(ServerMode)
-
-    def __init__(self, mode: ServerMode, status: str, parent=None):
-        self._text = _server_mode_text[mode]
-        super().__init__(self._text, parent)
-        self.mode = mode
-        self._status = status
-        self._is_checked = False
-
-        font = QFontMetrics(self.font())
-        self._text_width = font.horizontalAdvance(self._text)
-        max_width = max(font.horizontalAdvance(s[0]) for s in _server_mode_status.values())
-        self.setMinimumWidth(self._text_width + max_width + 32)
-        self.setFixedHeight(int(1.3 * self.sizeHint().height()))
-
-        self.clicked.connect(self._toggle)
-
-    def _toggle(self):
-        self.toggled.emit(self.mode)
-
-    def setChecked(self, a0: bool):
-        self._is_checked = a0
-        self.update()
-
-    def isChecked(self) -> bool:
-        return self._is_checked
-
-    @property
-    def status(self) -> str:
-        return self._status
-
-    @status.setter
-    def status(self, status: str):
-        self._status = status
-        self.update()
-
-    def paintEvent(self, a0):
-        status_text, color = _server_mode_status.get(self._status, (_("Unknown"), red))
-        opt = QStyleOption()
-        opt.initFrom(self)
-        painter = QPainter(self)
-        style = util.ensure(self.style())
-        if self.isChecked():
-            opt.state |= QStyle.StateFlag.State_Sunken
-        style.drawPrimitive(QStyle.PrimitiveElement.PE_PanelButtonCommand, opt, painter, self)
-
-        rect = self.rect().adjusted(8, 0, -8, 0)
-        bold = self.font()
-        bold.setBold(True)
-        painter.setFont(bold)
-        painter.drawText(
-            rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._text
-        )
-        painter.setPen(QColor(color))
-        painter.setFont(self.font())
-        painter.drawText(
-            rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, status_text
-        )
-        painter.end()
-
-
-class ServerModeSelect(QWidget):
-    changed = pyqtSignal(ServerMode)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-        layout = QHBoxLayout()
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.setLayout(layout)
-
-        self._cloud_button = ServerModeButton(ServerMode.cloud, "signed_out", self)
-        self._managed_button = ServerModeButton(ServerMode.managed, "not_installed", self)
-        self._external_button = ServerModeButton(ServerMode.external, "not_connected", self)
-
-        for button in (self._cloud_button, self._managed_button, self._external_button):
-            button.toggled.connect(self._change_mode)
-
-        layout.addWidget(self._cloud_button)
-        layout.addWidget(self._managed_button)
-        layout.addWidget(self._external_button)
-        layout.addStretch()
-
-    def _change_mode(self, mode: ServerMode):
-        self.mode = mode
-        self.changed.emit(mode)
-
-    @property
-    def mode(self):
-        if self._cloud_button.isChecked():
-            return ServerMode.cloud
-        elif self._managed_button.isChecked():
-            return ServerMode.managed
-        elif self._external_button.isChecked():
-            return ServerMode.external
-        return ServerMode.undefined
-
-    @mode.setter
-    def mode(self, mode: ServerMode):
-        self._cloud_button.setChecked(mode is ServerMode.cloud)
-        self._managed_button.setChecked(mode is ServerMode.managed)
-        self._external_button.setChecked(mode is ServerMode.external)
-
-    def update_status(self, state: ConnectionState, server_state: ServerState):
-        self._cloud_button.status = "signed_out"
-        self._external_button.status = "not_connected"
-        match server_state:
-            case ServerState.not_installed:
-                self._managed_button.status = "not_installed"
-            case ServerState.stopped:
-                self._managed_button.status = "not_running"
-            case _:
-                self._managed_button.status = "not_connected"
-
-        match self.mode, state, server_state:
-            case ServerMode.cloud, ConnectionState.auth_missing | ConnectionState.auth_error, _:
-                self._cloud_button.status = "signed_out"
-            case ServerMode.cloud, ConnectionState.auth_pending, _:
-                self._cloud_button.status = "connecting"
-            case ServerMode.cloud, ConnectionState.connected, _:
-                self._cloud_button.status = "connected"
-            case ServerMode.cloud, ConnectionState.error, _:
-                self._cloud_button.status = "error"
-            case ServerMode.managed, _, ServerState.starting:
-                self._managed_button.status = "connecting"
-            case ServerMode.managed, ConnectionState.connecting, _:
-                self._managed_button.status = "connecting"
-            case ServerMode.managed, ConnectionState.connected, ServerState.running:
-                self._managed_button.status = "connected"
-            case ServerMode.managed, ConnectionState.error, _:
-                self._managed_button.status = "error"
-            case ServerMode.external, ConnectionState.disconnected, _:
-                self._external_button.status = "disconnected"
-            case ServerMode.external, ConnectionState.connecting, _:
-                self._external_button.status = "connecting"
-            case ServerMode.external, ConnectionState.connected, _:
-                self._external_button.status = "connected"
-            case ServerMode.external, ConnectionState.error, _:
-                self._external_button.status = "error"
-
-
 class ConnectionSettings(SettingsTab):
-    def __init__(self, server: Server):
+    def __init__(self):
         super().__init__(_("Server Configuration"))
-        self._server = server
-
-        self._server_mode = ServerModeSelect(self)
-        self._server_mode.changed.connect(self._change_server_mode)
-
-        self._setup_widget = InitialSetupWidget(self)
-        self._cloud_widget = CloudWidget(self)
-        self._server_widget = ServerWidget(server, self)
-        self._connection_widget = QWidget(self)
-        self._server_stack = QStackedWidget(self)
-        self._server_stack.addWidget(self._setup_widget)
-        self._server_stack.addWidget(self._cloud_widget)
-        self._server_stack.addWidget(self._server_widget)
-        self._server_stack.addWidget(self._connection_widget)
 
         connection_layout = QVBoxLayout()
         connection_layout.setContentsMargins(0, 0, 0, 0)
-        self._connection_widget.setLayout(connection_layout)
+        connection_widget = QWidget(self)
+        connection_widget.setLayout(connection_layout)
 
         add_header(connection_layout, Settings._server_url)
         server_layout = QHBoxLayout()
-        self._server_url = QLineEdit(self._connection_widget)
+        self._server_url = QLineEdit(connection_widget)
         self._server_url.textChanged.connect(self.write)
         server_layout.addWidget(self._server_url)
-        self._connect_button = QPushButton(_("Connect"), self._connection_widget)
+        self._connect_button = QPushButton(_("Connect"), connection_widget)
         self._connect_button.clicked.connect(self._connect)
         server_layout.addWidget(self._connect_button)
         connection_layout.addLayout(server_layout)
 
-        self._connection_status = QLabel(self._connection_widget)
-        self._supported_workloads = QLabel(self._connection_widget)
+        self._connection_status = QLabel(connection_widget)
+        self._supported_workloads = QLabel(connection_widget)
         self._supported_workloads.setWordWrap(True)
         self._supported_workloads.setTextFormat(Qt.TextFormat.RichText)
         self._supported_workloads.setTextInteractionFlags(
@@ -540,57 +93,28 @@ class ConnectionSettings(SettingsTab):
         connection_layout.addWidget(self._supported_workloads)
         connection_layout.addStretch()
 
-        self._layout.addWidget(self._server_mode)
-        self._layout.addWidget(self._server_stack)
+        self._layout.addWidget(connection_widget)
 
         self.update_server_status()
-        self._update_server_mode(settings.server_mode)
-
         root.connection.state_changed.connect(self.update_server_status)
         root.connection.error_changed.connect(self.update_server_status)
         root.connection.progress_changed.connect(self.update_server_status)
-        self._setup_widget.finished.connect(self._setup_finished)
-        self._server_widget.state_changed.connect(self.update_server_status)
-
-    def _setup_finished(self, mode: ServerMode):
-        self._server_mode.mode = mode
-        self._update_server_mode(mode)
-
-    def _update_server_mode(self, mode: ServerMode):
-        self._server_mode.setVisible(mode is not ServerMode.undefined)
-        widget = {
-            ServerMode.cloud: self._cloud_widget,
-            ServerMode.managed: self._server_widget,
-            ServerMode.external: self._connection_widget,
-            ServerMode.undefined: self._setup_widget,
-        }[mode]
-        self._server_stack.setCurrentWidget(widget)
 
     def update_ui(self):
-        self._server_widget.update_ui()
+        pass
 
     def _read(self):
-        self._server_mode.mode = settings.server_mode
-        self._server_mode.update_status(root.connection.state, self._server.state)
-        self._update_server_mode(settings.server_mode)
         self._server_url.setText(settings.server_url)
 
     def _write(self):
-        settings.server_mode = self._server_mode.mode
         settings.server_url = self._server_url.text()
 
-    def _change_server_mode(self):
-        self._update_server_mode(self._server_mode.mode)
-        self.write()
-
     def _connect(self):
-        if client := root.connection.create_client(settings):
-            root.connection.connect(client)
+        self.write()
+        root.connection.connect(root.connection.create_client(settings))
 
     def update_server_status(self):
         connection = root.connection
-        self._server_mode.update_status(connection.state, self._server.state)
-        self._cloud_widget.update_connection_state(connection.state)
         self._connect_button.setEnabled(True)
         if connection.state == ConnectionState.connected:
             self._connection_status.setText(_("Connected"))
@@ -663,10 +187,8 @@ class ConnectionSettings(SettingsTab):
                 text += "</li>"
             text += "</ul>"
 
-        link = "<a href='https://docs.interstice.cloud/comfyui-setup'>Custom ComfyUI Setup</a>"
         text += _(
-            "See {link} for required models.<br>Check the client.log file for more details.",
-            link=link,
+            "Check the {file} file for details on the detected server resources.", file="client.log"
         )
         style = "" if state is ConnectionState.error else f"color: {grey};"
         self._supported_workloads.setStyleSheet(style)
@@ -1155,7 +677,7 @@ class SettingsDialog(QDialog):
         assert cls._instance is not None
         return cls._instance
 
-    def __init__(self, server: Server):
+    def __init__(self):
         super().__init__()
         type(self)._instance = self
 
@@ -1169,8 +691,8 @@ class SettingsDialog(QDialog):
         layout = QHBoxLayout()
         self.setLayout(layout)
 
-        self.connection = ConnectionSettings(server)
-        self.styles = StylePresets(server)
+        self.connection = ConnectionSettings()
+        self.styles = StylePresets()
         self.diffusion = DiffusionSettings()
         self.interface = InterfaceSettings()
         self.performance = PerformanceSettings()

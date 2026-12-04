@@ -23,8 +23,6 @@ from ai_diffusion.backend.api import (
     WorkflowKind,
 )
 from ai_diffusion.backend.client import CheckpointInfo, Client, ClientEvent, ClientModels
-from ai_diffusion.backend.cloud_client import CloudClient
-from ai_diffusion.backend.comfy_client import ComfyClient
 from ai_diffusion.backend.comfy_workflow import ComfyWorkflow
 from ai_diffusion.backend.resources import ControlMode, ResourceKind, resource_id
 from ai_diffusion.backend.workflow import detect_inpaint
@@ -467,10 +465,9 @@ def test_inpaint(qtapp, client):
     async def main():
         results = await receive_images(client, job)
         assert len(results) == 2
-        client_name = "local" if isinstance(client, ComfyClient) else "cloud"
         for i, result in enumerate(results):
             image.draw_image(result, mask.bounds.offset)
-            image.save(result_dir / f"test_inpaint_{i}_{client_name}.png")
+            image.save(result_dir / f"test_inpaint_{i}_local.png")
             assert result.extent == mask.bounds.extent
 
     qtapp.run(main())
@@ -478,8 +475,6 @@ def test_inpaint(qtapp, client):
 
 @pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl, Arch.zimage, Arch.flux2_4b, Arch.anima])
 def test_inpaint_upscale(qtapp, client, sdver):
-    if isinstance(client, CloudClient) and sdver is Arch.anima:
-        pytest.skip("Skipping test for CloudClient with anima model")
     image = Image.load(image_dir / "beach_1536x1024.webp")
     mask = Mask.rectangle(Bounds(150, 150, 768, 512), Bounds(150, 50, 1068, 812))
     prompt = ConditioningInput("ship")
@@ -501,10 +496,9 @@ def test_inpaint_upscale(qtapp, client, sdver):
     async def main():
         dump_workflow(job, f"test_inpaint_upscale_{sdver.name}.json", client)
         results = await receive_images(client, job)
-        client_name = "local" if isinstance(client, ComfyClient) else "cloud"
         for i, result in enumerate(results):
             image.draw_image(result, mask.bounds.offset)
-            image.save(result_dir / f"test_inpaint_upscale_{sdver.name}_{i}_{client_name}.png")
+            image.save(result_dir / f"test_inpaint_upscale_{sdver.name}_{i}_local.png")
             assert result.extent == mask.bounds.extent
 
     qtapp.run(main())
@@ -557,9 +551,6 @@ def test_inpaint_remove_object(qtapp, client):
 
 @pytest.mark.parametrize("setup", ["sd15", "sdxl", "flux", "flux_k", "flux2"])
 def test_refine(qtapp, client, setup):
-    if isinstance(client, CloudClient) and setup in ["flux", "flux_k"]:
-        pytest.skip("Skipping test for CloudClient with flux models")
-
     sdver, extent, strength = {
         "sd15": (Arch.sd15, Extent(768, 508), 0.5),
         "sdxl": (Arch.sdxl, Extent(1111, 741), 0.5),
@@ -586,9 +577,6 @@ def test_refine(qtapp, client, setup):
 
 @pytest.mark.parametrize("setup", ["sd15_0.4", "sd15_0.6", "sdxl_0.7", "flux_0.6"])
 def test_refine_region(qtapp, client, setup):
-    if isinstance(client, CloudClient) and setup == "flux_0.6":
-        pytest.skip("Skipping test for CloudClient with flux models")
-
     sdver, strength = {
         "sd15_0.4": (Arch.sd15, 0.4),
         "sd15_0.6": (Arch.sd15, 0.6),
@@ -807,9 +795,6 @@ _control_lines_setup = {
 @pytest.mark.parametrize("setup", _control_lines_setup.keys())
 def test_control_lines(qtapp, client, setup):
     arch, mode, strength = _control_lines_setup[setup]
-    if isinstance(client, CloudClient) and arch is Arch.anima:
-        pytest.skip("Skipping test for CloudClient with anima model")
-
     lines_image = Image.load(image_dir / "truck_landscape_lines.webp")
     control = [ControlInput(mode, lines_image, strength)]
     prompt = ConditioningInput("truck in a snowy landscape, tundra", control=control)
@@ -835,20 +820,15 @@ def test_control_canny_downscale(qtapp, client):
 def test_create_control_image(qtapp, client: Client, mode):
     if mode is ControlMode.hands:
         pytest.skip("No longer supported")
-    skip_cloud_modes = [ControlMode.normal, ControlMode.segmentation, ControlMode.hands]
-    if isinstance(client, CloudClient) and mode in skip_cloud_modes:
-        pytest.skip("Control image preproccessor not available")
 
     image_name = f"test_create_control_image_{mode.name}"
     image = Image.load(image_dir / "adobe_stock.jpg")
     job = workflow.prepare_create_control_image(image, mode, default_perf)
 
     result = run_and_save(qtapp, client, job, image_name)
-    if isinstance(client, ComfyClient):
-        reference = Image.load(reference_dir / image_name)
-        threshold = 0.015 if mode is ControlMode.pose else 0.005
-        assert Image.compare(result, reference) < threshold
-        # cloud results are a bit different, maybe due to compression of input?
+    reference = Image.load(reference_dir / image_name)
+    threshold = 0.015 if mode is ControlMode.pose else 0.005
+    assert Image.compare(result, reference) < threshold
 
 
 def test_create_open_pose_vector(qtapp, client: Client):
@@ -995,8 +975,6 @@ def test_refine_live(qtapp, client, sdver):
 
 @pytest.mark.parametrize("arch", [Arch.flux_k, Arch.flux2_4b])
 def test_edit(qtapp, client, arch):
-    if isinstance(client, CloudClient) and arch is Arch.flux_k:
-        pytest.skip("Flux Kontext not supported on Cloud")
     image = Image.load(image_dir / "flowers.webp")
     style = default_style(client, arch)
     cond = ConditioningInput("turn the image into a minimalistic vector illustration")
@@ -1007,8 +985,6 @@ def test_edit(qtapp, client, arch):
 
 @pytest.mark.parametrize("arch", [Arch.flux_k, Arch.flux2_4b])
 def test_edit_selection(qtapp, client, arch):
-    if isinstance(client, CloudClient) and arch is Arch.flux_k:
-        pytest.skip("Flux Kontext not supported on Cloud")
     image = Image.load(image_dir / "flowers.webp")
     mask = Mask.load(image_dir / "flowers_mask.png")
     cond = ConditioningInput("make all flowers have yellow blossoms")

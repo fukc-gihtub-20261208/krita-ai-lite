@@ -16,17 +16,16 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import eventloop
-from ..backend.server import Server, ServerState
 from ..document import KritaDocument
 from ..localization import translate as _
 from ..model.connection import ConnectionState
 from ..model.model import DocumentModel, Workspace
 from ..model.root import root
 from ..model.updates import UpdateState
-from ..settings import ServerMode, settings
+from ..settings import settings
 from . import theme
 from .animation import AnimationWidget
-from .custom_workflow import CustomWorkflowPlaceholder, CustomWorkflowWidget
+from .custom_workflow import CustomWorkflowWidget
 from .generation import GenerationWidget
 from .live import LiveWidget
 from .upscale import UpscaleWidget
@@ -107,9 +106,8 @@ class AutoUpdateWidget(QWidget):
 
 
 class ConnectionWidget(QWidget):
-    def __init__(self, server: Server, parent: QWidget):
+    def __init__(self, parent: QWidget):
         super().__init__(parent)
-        self._server = server
 
         self._connect_status = QLabel(_("Not connected to server."), self)
 
@@ -141,21 +139,6 @@ class ConnectionWidget(QWidget):
                 _("Connection attempt failed! Click below to configure and reconnect.")
             )
             self._connect_error.setVisible(True)
-        if (
-            connection.state is ConnectionState.disconnected
-            and settings.server_mode is ServerMode.managed
-        ):
-            if self._server.state is ServerState.update_required:
-                self._connect_error.setText(
-                    _("Server version is outdated. Click below to upgrade.")
-                )
-            else:
-                self._connect_error.setText(
-                    _("Server is not installed or not running. Click below to start.")
-                )
-            self._connect_error.setVisible(True)
-        if connection.state is ConnectionState.auth_missing:
-            self._connect_status.setText(_("Not signed in. Click below to connect."))
         if connection.state is ConnectionState.connecting:
             self._connect_status.setText(_("Connecting to server..."))
         if connection.state is ConnectionState.discover_models:
@@ -174,50 +157,10 @@ class ConnectionWidget(QWidget):
         Krita.instance().action("ai_diffusion_settings").trigger()
 
 
-class NewsWidget(QWidget):
-    accepted = pyqtSignal()
-
-    def __init__(self, parent: QWidget):
-        super().__init__(parent)
-        self._digest = ""
-
-        self._news_text = QLabel(self)
-        self._news_text.setWordWrap(True)
-        self._news_text.setOpenExternalLinks(True)
-
-        self._ok_button = QPushButton(_("Ok"), self)
-        self._ok_button.setMinimumHeight(32)
-        self._ok_button.clicked.connect(self._mark_news_seen)
-
-        news_layout = QVBoxLayout()
-        news_layout.addWidget(self._news_text)
-        news_layout.addSpacing(12)
-        news_layout.addWidget(self._ok_button)
-        self.setLayout(news_layout)
-
-        self.update_content()
-
-    def update_content(self):
-        if (client := root.connection.client_if_connected) and (news := client.news):
-            if self._digest != news.digest:
-                self._news_text.setText(news.text)
-                self._digest = news.digest
-
-    @property
-    def has_news(self):
-        return self._digest not in ("", settings.last_news)
-
-    def _mark_news_seen(self):
-        settings.last_news = self._digest
-        settings.save()
-        self.update_content()
-        self.accepted.emit()
-
-
 class WelcomeWidget(QWidget):
     accepted = pyqtSignal()
 
-    def __init__(self, server: Server):
+    def __init__(self):
         super().__init__()
 
         layout = QVBoxLayout()
@@ -233,10 +176,7 @@ class WelcomeWidget(QWidget):
         header_layout.addWidget(header_text)
 
         self._update_widget = AutoUpdateWidget(self)
-        self._news_widget = NewsWidget(self)
-        self._news_widget.accepted.connect(self.update_content)
-        self._news_widget.accepted.connect(self.accepted)
-        self._connection_widget = ConnectionWidget(server, self)
+        self._connection_widget = ConnectionWidget(self)
 
         info = QLabel(
             "<a href='https://www.interstice.cloud'>Interstice.cloud</a> | "
@@ -249,7 +189,6 @@ class WelcomeWidget(QWidget):
         layout.addLayout(header_layout)
         layout.addSpacing(12)
         layout.addWidget(self._update_widget)
-        layout.addWidget(self._news_widget)
         layout.addWidget(self._connection_widget)
         layout.addSpacing(24)
         layout.addWidget(info, 0, Qt.AlignmentFlag.AlignRight)
@@ -260,33 +199,24 @@ class WelcomeWidget(QWidget):
 
     def update_content(self):
         self._update_widget.update_content()
-        self._news_widget.update_content()
         self._connection_widget.update_content()
-        has_update = self._update_widget.is_visible
-        has_news = self._news_widget.has_news
-        self._news_widget.setVisible(has_news and not has_update)
-        self._connection_widget.setVisible(not (has_update or has_news))
+        self._connection_widget.setVisible(not self._update_widget.is_visible)
 
     @property
     def requires_update(self):
         return self._update_widget.is_visible
-
-    @property
-    def has_news(self):
-        return self._news_widget.has_news
 
 
 class ImageDiffusionWidget(DockWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(_("AI Image Generation"))
-        self._welcome = WelcomeWidget(root.server)
+        self._welcome = WelcomeWidget()
         self._generation = GenerationWidget()
         self._upscaling = UpscaleWidget()
         self._animation = AnimationWidget()
         self._live = LiveWidget()
         self._custom = CustomWorkflowWidget()
-        self._custom_placeholder = CustomWorkflowPlaceholder()
         self._frame = QStackedWidget(self)
         self._frame.addWidget(self._welcome)
         self._frame.addWidget(self._generation)
@@ -294,7 +224,6 @@ class ImageDiffusionWidget(DockWidget):
         self._frame.addWidget(self._live)
         self._frame.addWidget(self._animation)
         self._frame.addWidget(self._custom)
-        self._frame.addWidget(self._custom_placeholder)
         self.setWidget(self._frame)
 
         self._welcome.accepted.connect(self.update_content)
@@ -320,9 +249,7 @@ class ImageDiffusionWidget(DockWidget):
         connection = root.connection
         is_connected = connection.state is ConnectionState.connected
         requires_update = self._welcome.requires_update
-        has_news = self._welcome.has_news
-        is_cloud = settings.server_mode is ServerMode.cloud
-        if model is None or not is_connected or requires_update or has_news:
+        if model is None or not is_connected or requires_update:
             self._frame.setCurrentWidget(self._welcome)
         elif model.workspace is Workspace.generation:
             self._generation.model = model
@@ -336,9 +263,6 @@ class ImageDiffusionWidget(DockWidget):
         elif model.workspace is Workspace.animation:
             self._animation.model = model
             self._frame.setCurrentWidget(self._animation)
-        elif model.workspace is Workspace.custom and is_cloud:
-            self._custom_placeholder.model = model
-            self._frame.setCurrentWidget(self._custom_placeholder)
         elif model.workspace is Workspace.custom:
             self._custom.model = model
             self._frame.setCurrentWidget(self._custom)

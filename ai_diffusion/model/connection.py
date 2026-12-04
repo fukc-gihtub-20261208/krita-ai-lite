@@ -4,8 +4,7 @@ import asyncio
 from collections.abc import Iterable
 from enum import Enum
 
-from PyQt6.QtCore import QObject, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import QObject, pyqtSignal
 
 from .. import eventloop, util
 from ..backend.client import (
@@ -16,11 +15,10 @@ from ..backend.client import (
     MissingResources,
     SharedWorkflow,
 )
-from ..backend.cloud_client import CloudClient
 from ..backend.comfy_client import ComfyClient
 from ..backend.network import NetworkError
 from ..localization import translate as _
-from ..settings import PerformancePreset, ServerMode, Settings, settings
+from ..settings import PerformancePreset, Settings, settings
 from .properties import ObservableProperties, Property
 
 
@@ -31,11 +29,6 @@ class ConnectionState(Enum):
     error = 3
 
     discover_models = 10
-
-    auth_missing = 20
-    auth_requesting = 21
-    auth_pending = 22
-    auth_error = 23
 
 
 class Connection(QObject, ObservableProperties):
@@ -60,33 +53,9 @@ class Connection(QObject, ObservableProperties):
         self.error_kind = ""
         self.missing_resources: MissingResources | None = None
 
-        settings.changed.connect(self._handle_settings_changed)
-        self._update_state()
-
     def __del__(self):
         if self._task is not None:
             self._task.cancel()
-
-    async def _sign_in(self, url: str):
-        client = CloudClient(url)
-        self.state = ConnectionState.auth_requesting
-        try:
-            sign_in = client.sign_in()
-            url = await anext(sign_in)
-            self.state = ConnectionState.auth_pending
-            QDesktopServices.openUrl(QUrl(url))
-
-            settings.access_token = await anext(sign_in)
-            self.state = ConnectionState.disconnected
-            await self._connect(client)
-            settings.save()
-
-        except Exception as e:
-            self.error = util.log_error(e)
-            self.state = ConnectionState.auth_error
-
-    def sign_in(self):
-        eventloop.run(self._sign_in(CloudClient.default_api_url))
 
     async def _connect(self, client: Client):
         if self.state is ConnectionState.connecting:
@@ -115,9 +84,6 @@ class Connection(QObject, ObservableProperties):
             self.error = e.message
             self.error_kind = "network"
             self.state = ConnectionState.error
-            if e.status == 401:  # Unauthorized
-                settings.access_token = ""
-                self._update_state()
         except MissingResources as e:
             self.error = _(
                 "Connection established, but the server is missing required custom nodes or models."
@@ -130,17 +96,8 @@ class Connection(QObject, ObservableProperties):
             self.error_kind = "unknown"
             self.state = ConnectionState.error
 
-    def create_client(self, settings: Settings) -> Client | None:
-        match settings.server_mode:
-            case ServerMode.cloud:
-                if settings.access_token == "":
-                    self.state = ConnectionState.auth_missing
-                    return None
-                return CloudClient(CloudClient.default_api_url, settings.access_token)
-            case ServerMode.external | ServerMode.managed:
-                return ComfyClient(settings.server_url, settings.access_token)
-            case _:
-                raise ValueError(f"Invalid server mode: {settings.server_mode}")
+    def create_client(self, settings: Settings) -> Client:
+        return ComfyClient(settings.server_url)
 
     def connect(self, client: Client):
         eventloop.run(self._connect(client))
@@ -155,7 +112,6 @@ class Connection(QObject, ObservableProperties):
         self.error = ""
         self.missing_resources = None
         self.state = ConnectionState.disconnected
-        self._update_state()
 
     def interrupt(self):
         eventloop.run(self.client.interrupt())
@@ -179,11 +135,6 @@ class Connection(QObject, ObservableProperties):
     @property
     def client_if_connected(self):
         return self._client
-
-    @property
-    def user(self):
-        if client := self.client_if_connected:
-            return client.user
 
     @property
     def workflows(self):
@@ -225,38 +176,11 @@ class Connection(QObject, ObservableProperties):
             case _:
                 self.message_received.emit(msg)
 
-    def _update_state(self):
-        if (
-            self.state in [ConnectionState.disconnected, ConnectionState.error]
-            and settings.server_mode is ServerMode.cloud
-            and settings.access_token == ""
-        ):
-            self.state = ConnectionState.auth_missing
-        elif (
-            self.state in [ConnectionState.auth_missing, ConnectionState.auth_error]
-            and settings.server_mode is not ServerMode.cloud
-        ):
-            self.state = ConnectionState.disconnected
-
-    def _handle_settings_changed(self, key: str, value: object):
-        if key == "server_mode":
-            client_is_cloud = isinstance(self._client, CloudClient)
-            mode_is_cloud = settings.server_mode is ServerMode.cloud
-            if client_is_cloud != mode_is_cloud:
-                self.error = ""
-                eventloop.run(self.disconnect())
-            self._update_state()
-
-        elif key == "access_token":
-            self._update_state()
-
 
 def apply_performance_preset(settings: Settings, device: DeviceInfo):
     if settings.performance_preset is PerformancePreset.auto:
         if device.type == "cpu":
             settings.apply_performance_preset(PerformancePreset.cpu)
-        elif device.type.lower() == "cloud":
-            settings.apply_performance_preset(PerformancePreset.cloud)
         elif device.vram <= 6:
             settings.apply_performance_preset(PerformancePreset.low)
         elif device.vram <= 12:

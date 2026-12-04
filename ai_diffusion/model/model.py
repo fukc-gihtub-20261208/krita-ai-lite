@@ -55,7 +55,6 @@ from ..settings import (
     ApplyRegionBehavior,
     GenerationFinishedAction,
     ImageFileFormat,
-    ServerMode,
     settings,
 )
 from ..style import Arch, Style, Styles
@@ -98,7 +97,6 @@ class ErrorKind(Enum):
     none = 0
     plugin_error = 100
     server_error = 200
-    insufficient_funds = 201
     warning = 300
     incompatible_lora = 301
     validation_warning = 302
@@ -438,19 +436,6 @@ class DocumentModel(QObject, ObservableProperties):
         self._doc.resize(job.params.bounds.extent)
         self.upscale.target_extent_changed.emit(self.upscale.target_extent)
 
-    def estimate_cost(self, kind=JobKind.diffusion):
-        try:
-            if kind is JobKind.diffusion:
-                input, _job, _cond = self._prepare_workflow(dryrun=True)
-            elif kind is JobKind.upscaling:
-                input, _ = self._prepare_upscale_image(dryrun=True)
-            else:
-                return 0
-            return input.cost * self.batch_count
-        except Exception as e:
-            util.client_logger.warning(f"Failed to estimate workflow cost: {type(e)} {e!s}")
-            return 0
-
     def generate_live(self):
         input, job_params = self._prepare_live_workflow()
         eventloop.run(_report_errors(self, self._generate_live(input, job_params)))
@@ -694,10 +679,6 @@ class DocumentModel(QObject, ObservableProperties):
         elif message.event is ClientEvent.error:
             self._finish_job(job, message.event)
             self.report_error(_("Server error") + f": {message.error}")
-        elif message.event is ClientEvent.payment_required:
-            self._finish_job(job, ClientEvent.error)
-            assert isinstance(message.error, str) and isinstance(message.result, dict)
-            self.report_error(Error(ErrorKind.insufficient_funds, message.error, message.result))
 
     def _finish_job(self, job: Job, event: ClientEvent):
         if job.kind is JobKind.upscaling:
@@ -1663,6 +1644,5 @@ def _save_job_result(model: DocumentModel, job: Job | None, index: int):
 
         base_image.save(path, settings.save_image_format, quality)
 
-    if settings.server_mode is ServerMode.cloud:
-        xmp = create_ai_generated_xmp(job.params.workflow_kind)
-        base_image.write_xmp_metadata(path, xmp)
+    xmp = create_ai_generated_xmp(job.params.workflow_kind)
+    base_image.write_xmp_metadata(path, xmp)

@@ -356,29 +356,6 @@ async def test_job_queued_upload_progress_interrupted(workflows_dir: Path):
 
 
 @qtapp
-async def test_job_payment_required(workflows_dir: Path):
-    """Payment required response marks the job as cancelled and sets an insufficient-funds error."""
-    krita_doc = Krita.instance().openDocument("test")
-    async with _model_env(krita_doc, workflows_dir) as (model, client):
-        job = await _run_generate(model, client)
-        assert job.id is not None
-
-        client.push(ClientMessage(ClientEvent.queued, job.id))
-        await _wait_for_job_state(job, JobState.executing)
-
-        client.push(
-            ClientMessage(
-                ClientEvent.payment_required,
-                job.id,
-                error="insufficient funds",
-                result={"balance": 0, "cost": 10},
-            )
-        )
-        await _wait_for_job_state(job, JobState.cancelled)
-        assert model.error.kind is ErrorKind.insufficient_funds
-
-
-@qtapp
 async def test_job_queued_progress_error(workflows_dir: Path):
     """Server error mid-generation marks the job as cancelled and surfaces the error message."""
     krita_doc = Krita.instance().openDocument("test")

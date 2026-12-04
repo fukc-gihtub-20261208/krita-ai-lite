@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import cast
 
 from krita import Krita
@@ -25,11 +24,10 @@ from PyQt6.QtWidgets import (
 
 from ..backend.client import filter_supported_styles, resolve_arch
 from ..backend.resources import Arch, ResourceId, ResourceKind, search_paths
-from ..backend.server import Server
 from ..files import File, FileFilter, FileFormat, FileSource
 from ..localization import translate as _
 from ..model.root import root
-from ..settings import ServerMode, Setting, settings
+from ..settings import Setting, settings
 from ..style import SamplerPresets, Style, Styles, StyleSettings
 from . import theme
 from .settings_widgets import (
@@ -331,7 +329,7 @@ _special_lora_warning = _(
 class LoraList(QWidget):
     value_changed = pyqtSignal()
 
-    open_folder_button: QToolButton | None = None
+
     last_filter = "All"
 
     def __init__(self, setting: Setting, parent=None):
@@ -370,13 +368,6 @@ class LoraList(QWidget):
         self._refresh_button.setToolTip(_("Look for new LoRA files"))
         self._refresh_button.clicked.connect(root.connection.refresh)
         header_layout.addWidget(self._refresh_button, 0)
-
-        if settings.server_mode is ServerMode.managed:
-            open_folder = self.open_folder_button = QToolButton(self)
-            open_folder.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-            open_folder.setIcon(Krita.instance().icon("document-open"))
-            open_folder.setToolTip(_("Open folder containing LoRA files"))
-            header_layout.addWidget(open_folder, 0)
 
         self._layout.addLayout(header_layout)
 
@@ -580,9 +571,8 @@ class SamplerWidget(QWidget):
 
 
 class StylePresets(SettingsTab):
-    def __init__(self, server: Server):
+    def __init__(self):
         super().__init__(_("Style Presets"))
-        self.server = server
 
         self._style_list = QComboBox(self)
         self._style_list.currentIndexChanged.connect(self._change_style)
@@ -746,15 +736,6 @@ class StylePresets(SettingsTab):
 
         self._layout.addStretch()
 
-        if settings.server_mode is ServerMode.managed:
-            self._checkpoint_select.add_button(
-                Krita.instance().icon("document-open"),
-                _("Open the folder where checkpoints are stored"),
-                self._open_checkpoints_folder,
-            )
-        if self._loras.open_folder_button:
-            self._loras.open_folder_button.clicked.connect(self._open_lora_folder)
-
         self._populate_style_list()
         Styles.list().changed.connect(self._update_style_list)
 
@@ -815,21 +796,6 @@ class StylePresets(SettingsTab):
     def _change_style(self):
         self._read_style(self.current_style)
 
-    def _open_checkpoints_folder(self):
-        arch = resolve_arch(self.current_style, root.connection.client_if_connected)
-        if arch.is_sdxl_like or arch is Arch.sd15:
-            self._open_folder(Path("models/checkpoints"))
-        else:
-            self._open_folder(Path("models/diffusion_models"))
-
-    def _open_lora_folder(self):
-        self._open_folder(Path("models/loras"))
-
-    def _open_folder(self, subfolder: Path):
-        if self.server.comfy_dir is not None:
-            folder = self.server.path / subfolder
-            folder.mkdir(parents=True, exist_ok=True)
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _set_checkpoint_warning(self):
         self._checkpoint_warning.setVisible(False)

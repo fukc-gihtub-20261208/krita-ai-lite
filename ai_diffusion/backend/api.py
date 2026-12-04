@@ -1,4 +1,3 @@
-import math
 from copy import copy
 from dataclasses import MISSING, Field, dataclass, field, fields, is_dataclass
 from enum import Enum
@@ -236,42 +235,6 @@ class WorkflowInput:
         for region in self.conditioning.regions:
             prompt += "\n" + region.positive
         return prompt
-
-    @property
-    def passes_count(self):
-        if self.kind is WorkflowKind.upscale_tiled:
-            tile_count_w = math.ceil(self.extent.target.width / self.extent.desired.width)
-            tile_count_h = math.ceil(self.extent.target.height / self.extent.desired.height)
-            return 2 * max(1, tile_count_w * tile_count_h)
-        return self.batch_count
-
-    @property
-    def cost(self):
-        if self.kind is WorkflowKind.control_image:
-            return 1
-        if self.kind is WorkflowKind.upscale_simple:
-            return 2
-
-        def cost_factor(batch: int, extent: Extent, steps: int):
-            return batch * extent.pixel_count * math.sqrt(extent.pixel_count) * steps
-
-        base = _base_cost(ensure(self.models).version)
-        steps = max(8, ensure(self.sampling).actual_steps)
-        unit = cost_factor(2, Extent(1024, 1024), 24)
-        cost = cost_factor(self.passes_count, self.diffusion_extent, steps)
-        return base + round((10 * cost) / unit)
-
-
-def _base_cost(arch: Arch):
-    if arch is Arch.sd15:
-        return 1
-    if arch.is_sdxl_like:
-        return 2
-    if arch.is_flux_like or arch.is_flux2:
-        return 4
-    if arch is Arch.zimage:
-        return 6
-    return 1
 
 
 class Serializer:

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ai_diffusion.settings import PerformancePreset, ServerMode, Setting, Settings
+from ai_diffusion.settings import PerformancePreset, Setting, Settings
 from ai_diffusion.style import (
     SamplerPreset,
     SamplerPresets,
@@ -18,27 +18,28 @@ def test_get_set():
     s = Settings()
     assert (
         s.history_size == Settings._history_size.default
-        and s.server_mode == Settings._server_mode.default
+        and s.server_url == Settings._server_url.default
     )
     s.history_size = 5
-    s.server_mode = ServerMode.external
-    assert s.history_size == 5 and s.server_mode == ServerMode.external
+    s.server_url = "localhost:1234"
+    assert s.history_size == 5 and s.server_url == "localhost:1234"
 
 
 def test_restore():
     s = Settings()
-    assert s.server_mode == Settings._server_mode.default
+    assert s.server_url == Settings._server_url.default
 
     s.history_size = 5
-    s.server_mode = ServerMode.external
+    s.server_url = "localhost:1234"
     s.restore()
-    assert s.history_size == Settings._history_size.default and s.server_mode is ServerMode.managed
+    assert s.history_size == Settings._history_size.default
+    assert s.server_url == Settings._server_url.default
 
 
 def test_save():
     original = Settings()
     original.history_size = 5
-    original.server_mode = ServerMode.external
+    original.server_url = "localhost:1234"
     original.performance_preset = PerformancePreset.low
     result = Settings()
     with TemporaryDirectory(dir=Path(__file__).parent) as dir:
@@ -47,7 +48,7 @@ def test_save():
         result.load(filepath)
     assert (
         result.history_size == 5
-        and result.server_mode == ServerMode.external
+        and result.server_url == "localhost:1234"
         and result.performance_preset == PerformancePreset.low
     )
 
