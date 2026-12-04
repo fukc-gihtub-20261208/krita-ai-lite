@@ -78,6 +78,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "ER SDE Simple"
         style.cfg_scale = 2.5
         style.sampler_steps = 25
+    if arch is Arch.qwen2:
+        style.sampler = "Qwen Image 2.1 Turbo - Euler"
+        style.cfg_scale = 1.0
+        style.sampler_steps = 8
     return style
 
 
