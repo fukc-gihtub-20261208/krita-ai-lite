@@ -4,7 +4,7 @@ import asyncio
 
 import krita
 from krita import DockWidget, Krita
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -100,19 +100,9 @@ class WelcomeWidget(QWidget):
 
         self._connection_widget = ConnectionWidget(self)
 
-        info = QLabel(
-            "<a href='https://www.interstice.cloud'>Interstice.cloud</a> | "
-            + "<a href='https://github.com/Acly/krita-ai-diffusion'>GitHub Project</a> | "
-            + "<a href='https://discord.gg/pWyzHfHHhU'>Discord</a>",
-            self,
-        )
-        info.setOpenExternalLinks(True)
-
         layout.addLayout(header_layout)
         layout.addSpacing(12)
         layout.addWidget(self._connection_widget)
-        layout.addSpacing(24)
-        layout.addWidget(info, 0, Qt.AlignmentFlag.AlignRight)
         layout.addStretch()
 
         self.update_content()

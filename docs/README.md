@@ -16,4 +16,3 @@ Current truth and dated records for <project>. The rules for working here are in
 | `research/` | spikes and ruled-out hypotheses | before re-investigating |
 | `performance/` | measurement records with their protocol | quoting or comparing a number |
 | `assets/` | images and diagrams | never browse; docs link here |
-| `src/`, `public/`, `scripts/` | upstream handbook site sources (Astro) | never; add nothing here |

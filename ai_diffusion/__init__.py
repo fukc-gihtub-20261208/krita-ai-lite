@@ -7,9 +7,8 @@ import importlib.util
 if not importlib.util.find_spec(".websockets.src", "ai_diffusion"):
     raise ImportError(
         "Could not find websockets module. This indicates that it was not installed with the"
-        " plugin. Please make sure to download a plugin release package (NOT just the source!). You"
-        " can find the latest release package here:"
-        " https://github.com/Acly/krita-ai-diffusion/releases"
+        " plugin. If building from source, run 'git submodule update --init' first; otherwise"
+        " make sure to install the complete packaged plugin, not just the source tree."
     )
 
 # The following imports depend on the code running inside Krita
