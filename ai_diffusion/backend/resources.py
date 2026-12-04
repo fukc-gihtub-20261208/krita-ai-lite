@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 
 # Version identifier for all the resources defined here. This is used as the server version.
 # It usually follows the plugin version, but not all new plugin versions also require a server update.
-version = "2.0.0"
+version = "1.0.0"
 
 comfy_url = "https://github.com/comfyanonymous/ComfyUI"
 comfy_version = "9e7bef501473f86a55fa6a2a6b8eb651e0f1ceac"
