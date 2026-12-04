@@ -496,12 +496,42 @@ class ComfyWorkflow:
     def model_sampling_discrete(self, model: Output, sampling: str, zsnr=False):
         return self.add("ModelSamplingDiscrete", 1, model=model, sampling=sampling, zsnr=zsnr)
 
+    def skip_layer_guidance_dit_simple(
+        self,
+        model: Output,
+        double_layers="",
+        single_layers="",
+        start_percent=0.0,
+        end_percent=1.0,
+    ):
+        # SLG variant that only modifies the uncond pass
+        return self.add(
+            "SkipLayerGuidanceDiTSimple",
+            1,
+            model=model,
+            double_layers=double_layers,
+            single_layers=single_layers,
+            start_percent=start_percent,
+            end_percent=end_percent,
+        )
+
     def rescale_cfg(self, model: Output, multiplier=0.7):
         return self.add("RescaleCFG", 1, model=model, multiplier=multiplier)
 
-    def cfg_norm(self, model: Output):
-        # JoyAI recipe: normalize the CFG output (model patch), as in the official template
-        return self.add("CFGNorm", 1, model=model, strength=1.0, pre_cfg=True)
+    def cfg_norm(self, model: Output, strength=1.0, pre_cfg=True):
+        # JoyAI recipe: normalize the CFG output (model patch), as in the official template.
+        # Qwen Image Edit 2509/2511 patch with CFGNorm after the timestep shift, pre_cfg off.
+        return self.add("CFGNorm", 1, model=model, strength=strength, pre_cfg=pre_cfg)
+
+    def flux_kontext_multi_reference_latent_method(
+        self, conditioning: Output, method="index_timestep_zero"
+    ):
+        return self.add(
+            "FluxKontextMultiReferenceLatentMethod",
+            1,
+            conditioning=conditioning,
+            reference_latents_method=method,
+        )
 
     def load_checkpoint(self, checkpoint: str):
         return self.add_cached("CheckpointLoaderSimple", 3, ckpt_name=checkpoint)

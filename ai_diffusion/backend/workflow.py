@@ -158,7 +158,8 @@ def load_checkpoint_with_lora(
             case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p | Arch.qwen_l:
                 clip = w.load_clip(te["qwen"], type="qwen_image")
             case Arch.anima:
-                clip = w.load_clip(te["qwen_3_06b"], type="omnigen2")
+                # official template image_anima_base_v1 uses type stable_diffusion
+                clip = w.load_clip(te["qwen_3_06b"], type="stable_diffusion")
             case Arch.zimage:
                 clip = w.load_clip(te["qwen_3_4b"], type="lumina2")
             case Arch.ernie:
@@ -195,6 +196,13 @@ def load_checkpoint_with_lora(
         for lora in checkpoint.loras:
             model, clip = w.load_lora(model, clip, lora.name, lora.strength, lora.strength)
 
+    if arch is Arch.moss:
+        # the official templates apply skip-layer guidance (uncond pass only) on
+        # layer 22: over the first half of sampling for t2i, over all of it for
+        # the edit LoRA
+        end = 1.0 if edit_reference else 0.5
+        model = w.skip_layer_guidance_dit_simple(model, single_layers="22", end_percent=end)
+
     if arch is Arch.joyai:
         # the official recipe normalizes CFG on the model itself
         model = w.cfg_norm(model)
@@ -203,6 +211,16 @@ def load_checkpoint_with_lora(
         # non-distilled Boogu checkpoints need the AuraFlow timestep shift,
         # matching the official edit template; turbo models are sampled unshifted
         model = w.model_sampling_aura_flow(model)
+
+    if arch is Arch.zimage:
+        # the official template image_z_image_turbo samples with a shift of 3
+        model = w.model_sampling_aura_flow(model, 3)
+
+    if arch is Arch.qwen_e_p:
+        # the official 2509/2511 templates sample the edit model with an explicit
+        # timestep shift (3.0/3.1 respectively) and CFG normalization
+        shift = 3.1 if "2511" in model_info.filename.lower() else 3.0
+        model = w.cfg_norm(w.model_sampling_aura_flow(model, shift), pre_cfg=False)
 
     if checkpoint.v_prediction_zsnr:
         model = w.model_sampling_discrete(model, "v_prediction", zsnr=True)
@@ -370,8 +388,6 @@ class TextPrompt:
             if clip.arch is Arch.qwen_e and images:
                 image = w.image_stitch(images)
                 self._output = w.text_encode_qwen_image_edit(clip.model, None, image, text)
-            elif clip.arch is Arch.qwen_e_p and images:
-                self._output = w.text_encode_qwen_image_edit_plus(clip.model, None, images, text)
             else:
                 self._output = w.clip_text_encode(clip.model, text)
 
@@ -509,7 +525,7 @@ def apply_reference_conditioning(
         )
 
     match arch:
-        case Arch.flux2_4b | Arch.flux2_9b | Arch.flux2_dev | Arch.qwen_e_p:
+        case Arch.flux2_4b | Arch.flux2_9b | Arch.flux2_dev:
             if cond.edit_reference and input_image:
                 input_latent = vae_encode(w, vae, input_image, tiled_vae)
                 prompt = add_ref(prompt, input_latent)
@@ -609,6 +625,28 @@ def encode_prompt(
             negative = cond.negative.prepare(w) if cond.negative else ""
             prompt = w.text_encode_boogu(clip.model, vae, ref_images, positive, negative)
             return prompt, None
+        elif arch is Arch.qwen_e_p and ref_images:
+            # core Qwen Image Edit 2509/2511 conditioning (image_qwen_image_edit_2511
+            # template): the reference images enter the text encoder together with the
+            # VAE, which puts their latents into both branches' conditioning, marked
+            # with the index_timestep_zero reference method. The initial latent is the
+            # VAE-encoded input as in the template; the template additionally rescales
+            # the input to a Kontext bucket first - we sample at the requested size and
+            # leave resolution choice to the user
+            positive = cond.positive.prepare(w, cond.style_prompt)
+            negative = cond.negative.prepare(w) if cond.negative else ""
+            if len(ref_images) > 3:
+                log.warning(
+                    f"Model supports up to 3 reference images; {len(ref_images) - 3} ignored"
+                )
+            images = ref_images[:3]
+            pos = w.flux_kontext_multi_reference_latent_method(
+                w.text_encode_qwen_image_edit_plus(clip.model, vae, images, positive)
+            )
+            neg = w.flux_kontext_multi_reference_latent_method(
+                w.text_encode_qwen_image_edit_plus(clip.model, vae, images, negative)
+            )
+            return ConditioningOutput(pos, neg), None
         else:
             positive = cond.positive.encode(w, clip, cond.style_prompt, ref_images)
             negative = cond.negative.encode(w, clip) if cond.negative else positive

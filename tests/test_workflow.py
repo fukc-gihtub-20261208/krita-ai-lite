@@ -161,7 +161,8 @@ def test_moss_image_workflow():
     assert "CFGGuider" in loaders and "BasicGuider" not in loaders
     assert loaders["BasicScheduler"]["scheduler"] == "simple"
     assert loaders["KSamplerSelect"]["sampler_name"] == "er_sde"
-    assert not any(n["class_type"] == "SkipLayerGuidanceDiTSimple" for n in w.root.values())
+    slg = loaders["SkipLayerGuidanceDiTSimple"]
+    assert slg["single_layers"] == "22" and abs(slg["end_percent"] - 0.5) < 1e-9
 
 
 def _flux3_models() -> ClientModels:
@@ -891,7 +892,9 @@ def test_moss_image_edit_workflow():
     lora = w.root[node_id("LoraLoaderModelOnly")]
     assert lora["inputs"]["model"] == [node_id("UNETLoader"), 0]
     assert lora["inputs"]["lora_name"] == "moss_image_edit_lora_rank_64_bf16.safetensors"
-    assert not any(n["class_type"] == "SkipLayerGuidanceDiTSimple" for n in nodes)
+    # the official edit recipe applies SLG over all of sampling
+    slg = next(n for n in nodes if n["class_type"] == "SkipLayerGuidanceDiTSimple")
+    assert slg["inputs"]["single_layers"] == "22" and abs(slg["inputs"]["end_percent"] - 1.0) < 1e-9
 
     tees = [n for n in nodes if n["class_type"] == "TextEncodeMOSSImageEdit"]
     assert len(tees) == 2  # positive and negative carry the same references
@@ -913,7 +916,9 @@ def test_moss_image_latent_edit_workflow():
 
     nodes = list(w.root.values())
     assert all(n["class_type"] != "TextEncodeMOSSImageEdit" for n in nodes)
-    assert all(n["class_type"] != "SkipLayerGuidanceDiTSimple" for n in nodes)
+    # the plain model path patches with the t2i SLG variant (first half of sampling)
+    slg = next(n for n in nodes if n["class_type"] == "SkipLayerGuidanceDiTSimple")
+    assert slg["inputs"]["single_layers"] == "22" and abs(slg["inputs"]["end_percent"] - 0.5) < 1e-9
 
 
 def test_moss_image_edit_prompts():

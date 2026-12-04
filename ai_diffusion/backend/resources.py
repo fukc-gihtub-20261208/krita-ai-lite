@@ -624,7 +624,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_8b_joyimage"): ["qwen3vl_8b_joyimage", "joyimage"],
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_32b_minimax"): ["qwen3vl_32b_minimax"],
     resource_id(ResourceKind.vae, Arch.flux2_4b, "default"): ["flux2"],
-    resource_id(ResourceKind.vae, Arch.flux2_9b, "default"): ["flux2"],
+    resource_id(ResourceKind.vae, Arch.flux2_9b, "default"): ["full_encoder_small_decoder", "flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_dev, "default"): ["full_encoder_small_decoder", "flux2"],
     resource_id(ResourceKind.vae, Arch.flux3, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.qwen, "default"): ["qwen"],
@@ -638,7 +638,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.vae, Arch.krea2, "default"): ["qwen_image"],
     resource_id(ResourceKind.vae, Arch.boogu, "default"): ["ae.s", "flux-", "flux_", "flux/", "flux1"],
     resource_id(ResourceKind.vae, Arch.fibo2, "default"): ["flux2"],
-    resource_id(ResourceKind.vae, Arch.moss, "default"): ["flux2"],
+    resource_id(ResourceKind.vae, Arch.moss, "default"): ["flux2-vae_small", "flux2"],
     resource_id(ResourceKind.vae, Arch.joyai, "default"): ["wan_2.1", "wan2.1", "wan2-1"],
     resource_id(ResourceKind.vae, Arch.minimax_h3, "default"): ["minimax_h3_image_vae", "minimax_h3"],
 }
