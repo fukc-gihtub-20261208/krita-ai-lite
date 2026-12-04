@@ -353,10 +353,7 @@ class ComfyWorkflow:
     ):
         self.sample_count += steps - start_at_step
 
-        if arch.is_flux_like:
-            positive = self.flux_guidance(cond.positive, cfg if cfg > 1 else 3.5)
-            guider = self.basic_guider(model, positive)
-        elif is_one(cfg):
+        if is_one(cfg):
             guider = self.basic_guider(model, cond.positive)
         else:
             guider = self.cfg_guider(model, cond, cfg)
@@ -380,25 +377,10 @@ class ComfyWorkflow:
         model: Output,
         scheduler="normal",
         steps=20,
-        arch=Arch.sdxl,
+        arch=Arch.auto,
         extent: Extent | None = None,
     ):
-        if scheduler in ("align_your_steps", "ays"):
-            assert arch is Arch.sd15 or arch.is_sdxl_like
-
-            if arch is Arch.sd15:
-                model_type = "SD1"
-            else:
-                model_type = "SDXL"
-
-            return self.add(
-                "AlignYourStepsScheduler",
-                output_count=1,
-                steps=steps,
-                model_type=model_type,
-                denoise=1.0,
-            )
-        elif scheduler == "gits":
+        if scheduler == "gits":
             return self.add(
                 "GITSScheduler",
                 output_count=1,
@@ -465,9 +447,6 @@ class ComfyWorkflow:
             cfg=cfg,
         )
 
-    def flux_guidance(self, conditioning: Output, guidance=3.5):
-        return self.add("FluxGuidance", 1, conditioning=conditioning, guidance=guidance)
-
     def random_noise(self, noise_seed=-1):
         return self.add_cached(
             "RandomNoise",
@@ -495,9 +474,6 @@ class ComfyWorkflow:
     def model_sampling_discrete(self, model: Output, sampling: str, zsnr=False):
         return self.add("ModelSamplingDiscrete", 1, model=model, sampling=sampling, zsnr=zsnr)
 
-    def model_sampling_sd3(self, model: Output, shift=3.0):
-        return self.add("ModelSamplingSD3", 1, model=model, shift=shift)
-
     def rescale_cfg(self, model: Output, multiplier=0.7):
         return self.add("RescaleCFG", 1, model=model, multiplier=multiplier)
 
@@ -521,31 +497,14 @@ class ComfyWorkflow:
             node = "DualCLIPLoaderGGUF"
         return self.add_cached(node, 1, clip_name1=clip_name1, clip_name2=clip_name2, type=type)
 
-    def load_triple_clip(self, clip_name1: str, clip_name2: str, clip_name3: str):
-        node = "TripleCLIPLoader"
-        if any(f.endswith(".gguf") for f in (clip_name1, clip_name2, clip_name3)):
-            node = "TripleCLIPLoaderGGUF"
-        return self.add_cached(
-            node, 1, clip_name1=clip_name1, clip_name2=clip_name2, clip_name3=clip_name3
-        )
-
     def load_vae(self, vae_name: str):
         return self.add_cached("VAELoader", 1, vae_name=vae_name)
 
     def load_controlnet(self, controlnet: str):
         return self.add_cached("ControlNetLoader", 1, control_net_name=controlnet)
 
-    def load_clip_vision(self, clip_name: str):
-        return self.add_cached("CLIPVisionLoader", 1, clip_name=clip_name)
-
-    def load_ip_adapter(self, ipadapter_file: str):
-        return self.add_cached("IPAdapterModelLoader", 1, ipadapter_file=ipadapter_file)
-
     def load_upscale_model(self, model_name: str):
         return self.add_cached("UpscaleModelLoader", 1, model_name=model_name)
-
-    def load_style_model(self, model_name: str):
-        return self.add_cached("StyleModelLoader", 1, style_model_name=model_name)
 
     def load_model_patch(self, model_name: str):
         return self.add_cached("ModelPatchLoader", 1, name=model_name)
@@ -566,43 +525,18 @@ class ComfyWorkflow:
             strength_clip=strength_clip,
         )
 
-    def load_insight_face(self):
-        return self.add_cached(
-            "IPAdapterInsightFaceLoader", 1, provider="CPU", model_name="buffalo_l"
-        )
-
     def load_inpaint_model(self, model_name: str):
         return self.add_cached("INPAINT_LoadInpaintModel", 1, model_name=model_name)
 
-    def load_fooocus_inpaint(self, head: str, patch: str):
-        return self.add_cached("INPAINT_LoadFooocusInpaint", 1, head=head, patch=patch)
-
-    def t5_tokenizer_options(self, clip: Output, min_padding: int, min_length: int):
-        return self.add(
-            "T5TokenizerOptions", 1, clip=clip, min_padding=min_padding, min_length=min_length
-        )
-
     def empty_latent_image(self, extent: Extent, arch: Arch, batch_size=1):
         w, h = extent.width, extent.height
-        if arch.is_flux_like or arch.is_qwen_like or arch in (Arch.sd3, Arch.chroma, Arch.zimage):
+        if arch.is_qwen_like or arch is Arch.zimage:
             return self.add("EmptySD3LatentImage", 1, width=w, height=h, batch_size=batch_size)
         if arch.is_flux2 or arch is Arch.ernie:
             return self.add("EmptyFlux2LatentImage", 1, width=w, height=h, batch_size=batch_size)
         else:
             return self.add("EmptyLatentImage", 1, width=w, height=h, batch_size=batch_size)
 
-    def empty_latent_layers(self, extent: Extent, layer_count: int, batch_size=1):
-        w, h = extent.width, extent.height
-        l = 1 + layer_count * 4  # number of layers for Qwen-Image-Layered
-        return self.add(
-            "EmptyHunyuanLatentVideo", 1, width=w, height=h, length=l, batch_size=batch_size
-        )
-
-    def cut_latent_to_batch(self, latent: Output, dim: str = "t", slice: int = 1):
-        return self.add("LatentCutToBatch", 1, samples=latent, dim=dim, slice_size=slice)
-
-    def clip_set_last_layer(self, clip: Output, clip_layer: int):
-        return self.add("CLIPSetLastLayer", 1, clip=clip, stop_at_clip_layer=clip_layer)
 
     def clip_text_encode(self, clip: Output, text: str | Output):
         return self.add("CLIPTextEncode", 1, clip=clip, text=text)
@@ -652,6 +586,16 @@ class ComfyWorkflow:
 
     def conditioning_zero_out(self, conditioning: Output):
         return self.add("ConditioningZeroOut", 1, conditioning=conditioning)
+
+    def empty_latent_layers(self, extent: Extent, layer_count: int, batch_size=1):
+        w, h = extent.width, extent.height
+        l = 1 + layer_count * 4  # number of layers for Qwen-Image-Layered
+        return self.add(
+            "EmptyHunyuanLatentVideo", 1, width=w, height=h, length=l, batch_size=batch_size
+        )
+
+    def cut_latent_to_batch(self, latent: Output, dim: str = "t", slice: int = 1):
+        return self.add("LatentCutToBatch", 1, samples=latent, dim=dim, slice_size=slice)
 
     def instruct_pix_to_pix_conditioning(
         self, cond: ConditioningOutput, vae: Output, pixels: Output
@@ -824,18 +768,6 @@ class ComfyWorkflow:
                 type = "auto"
         return self.add("SetUnionControlNetType", 1, control_net=controlnet, type=type)
 
-    def encode_clip_vision(self, clip_vision: Output, image: Output):
-        return self.add("CLIPVisionEncode", 1, clip_vision=clip_vision, image=image)
-
-    def apply_style_model(self, conditioning: Output, style_model: Output, embeddings: Output):
-        return self.add(
-            "StyleModelApply",
-            1,
-            conditioning=conditioning,
-            style_model=style_model,
-            clip_vision_output=embeddings,
-        )
-
     def apply_zimage_fun_controlnet(
         self,
         model: Output,
@@ -857,87 +789,8 @@ class ComfyWorkflow:
             strength=strength,
         )
 
-    def encode_ip_adapter(
-        self, image: Output, weight: float, ip_adapter: Output, clip_vision: Output
-    ):
-        return self.add(
-            "IPAdapterEncoder",
-            2,
-            image=image,
-            weight=weight,
-            ipadapter=ip_adapter,
-            clip_vision=clip_vision,
-        )
-
-    def combine_ip_adapter_embeds(self, embeds: list[Output]):
-        e = {f"embed{i + 1}": embed for i, embed in enumerate(embeds)}
-        return self.add("IPAdapterCombineEmbeds", 1, method="concat", **e)
-
-    def apply_ip_adapter(
-        self,
-        model: Output,
-        ip_adapter: Output,
-        clip_vision: Output,
-        embeds: Output,
-        weight: float,
-        weight_type: str = "linear",
-        range: tuple[float, float] = (0.0, 1.0),
-        mask: Output | None = None,
-    ):
-        return self.add(
-            "IPAdapterEmbeds",
-            1,
-            model=model,
-            ipadapter=ip_adapter,
-            pos_embed=embeds,
-            clip_vision=clip_vision,
-            weight=weight,
-            weight_type=weight_type,
-            embeds_scaling="V only",
-            start_at=range[0],
-            end_at=range[1],
-            attn_mask=mask,
-        )
-
-    def apply_ip_adapter_face(
-        self,
-        model: Output,
-        ip_adapter: Output,
-        clip_vision: Output,
-        insightface: Output,
-        image: Output,
-        weight=1.0,
-        range: tuple[float, float] = (0.0, 1.0),
-        mask: Output | None = None,
-    ):
-        return self.add(
-            "IPAdapterFaceID",
-            1,
-            model=model,
-            ipadapter=ip_adapter,
-            image=image,
-            clip_vision=clip_vision,
-            insightface=insightface,
-            weight=weight,
-            weight_faceidv2=weight * 2,
-            weight_type="linear",
-            combine_embeds="concat",
-            start_at=range[0],
-            end_at=range[1],
-            attn_mask=mask,
-            embeds_scaling="V only",
-        )
-
     def apply_self_attention_guidance(self, model: Output):
         return self.add("SelfAttentionGuidance", 1, model=model, scale=0.5, blur_sigma=2.0)
-
-    def inpaint_preprocessor(self, image: Output, mask: Output, fill_black=False):
-        return self.add(
-            "InpaintPreprocessor", 1, image=image, mask=mask, black_pixel_for_xinsir_cn=fill_black
-        )
-
-    def apply_fooocus_inpaint(self, model: Output, patch: Output, latent: Output):
-        return self.add("INPAINT_ApplyFooocusInpaint", 1, model=model, patch=patch, latent=latent)
 
     def vae_encode_inpaint_conditioning(
         self, vae: Output, image: Output, mask: Output, cond: ConditioningOutput
@@ -1251,31 +1104,6 @@ class ComfyWorkflow:
     def generate_tile_mask(self, layout: Output, index: int):
         return self.add("ETN_GenerateTileMask", 1, layout=layout, index=index)
 
-    def define_reference_image(
-        self, references: Output | None, image: Output, weight: float, range: tuple[float, float]
-    ):
-        return self.add(
-            "ETN_ReferenceImage",
-            1,
-            image=image,
-            weight=weight,
-            range_start=range[0],
-            range_end=range[1],
-            reference_images=references,
-        )
-
-    def apply_reference_images(
-        self, conditioning: Output, clip_vision: Output, style_model: Output, references: Output
-    ):
-        return self.add(
-            "ETN_ApplyReferenceImages",
-            1,
-            conditioning=conditioning,
-            clip_vision=clip_vision,
-            style_model=style_model,
-            references=references,
-        )
-
     def estimate_pose(self, image: Output, resolution: int):
         feat = {"detect_hand": "enable", "detect_body": "enable", "detect_face": "enable"}
         mdls = {"bbox_detector": "yolox_l.onnx", "pose_estimator": "dw-ll_ucoco_384.onnx"}
@@ -1283,18 +1111,6 @@ class ComfyWorkflow:
             # use smaller model, but it requires onnxruntime, see #630
             mdls["bbox_detector"] = "yolo_nas_l_fp16.onnx"
         return self.add("DWPreprocessor", 1, image=image, resolution=resolution, **feat, **mdls)
-
-    def easy_cache(self, model: Output, arch: Arch):
-        threshold = 0.2 if arch.is_sdxl_like else 0.12
-        return self.add(
-            "EasyCache",
-            1,
-            model=model,
-            reuse_threshold=threshold,
-            start_percent=0.15,
-            end_percent=0.95,
-            verbose=False,
-        )
 
     def create_hook_lora(self, loras: list[tuple[str, float]]):
         key = "CreateHookLora" + str(loras)

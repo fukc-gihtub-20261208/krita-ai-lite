@@ -13,7 +13,6 @@
     "style_prompt": "masterpiece, best quality, score_7, highres, safe, {prompt}",
     "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name",
     "vae": "Checkpoint Default",
-    "clip_skip": 0,
     "v_prediction_zsnr": false,
     "rescale_cfg": 0.7,
     "self_attention_guidance": false,

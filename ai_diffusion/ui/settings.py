@@ -170,7 +170,7 @@ class ConnectionSettings(SettingsTab):
                 text += "</ul>"
             text += _("Detected workloads for the following base models:") + "\n<ul>"
             for arch, missing in res.missing.items():
-                if arch in [Arch.all, Arch.illu_v]:
+                if arch is Arch.all:
                     continue
                 text += f"<li><b>{arch.value}</b>: "
                 if len(missing) == 0:
@@ -395,10 +395,6 @@ class PerformanceSettings(SettingsTab):
         self._tiled_vae.value_changed.connect(self.write)
         advanced_layout.addWidget(self._tiled_vae)
 
-        self._dynamic_caching = SwitchSetting(Settings._dynamic_caching, parent=self)
-        self._dynamic_caching.value_changed.connect(self.write)
-        self._layout.addWidget(self._dynamic_caching)
-
         self._multi_threading = SwitchSetting(Settings._multi_threading, parent=self)
         self._multi_threading.value_changed.connect(self.write)
         self._layout.addWidget(self._multi_threading)
@@ -438,7 +434,6 @@ class PerformanceSettings(SettingsTab):
         self._resolution_multiplier.value = settings.resolution_multiplier
         self._max_pixel_count.value = settings.max_pixel_count
         self._tiled_vae.value = settings.tiled_vae
-        self._dynamic_caching.value = settings.dynamic_caching
         self.update_client_info()
 
     def _write(self):
@@ -452,7 +447,6 @@ class PerformanceSettings(SettingsTab):
         settings.performance_preset = list(PerformancePreset)[
             self._performance_preset.currentIndex()
         ]
-        settings.dynamic_caching = self._dynamic_caching.value
 
 
 

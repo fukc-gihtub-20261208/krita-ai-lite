@@ -171,10 +171,6 @@ class CheckpointInfo(NamedTuple):
             FileFormat[data.get("format", "checkpoint")],
         )
 
-    @staticmethod
-    def deduce_from_filename(filename: str):
-        return CheckpointInfo(filename, Arch.from_checkpoint_name(filename), FileFormat.checkpoint)
-
 
 class ClientModels:
     """Collects names of AI models the client has access to."""
@@ -211,17 +207,13 @@ class ClientModels:
     def find(self, id: ResourceId):
         if result := self.resources.get(id.string):
             return result
-        # Fallback to epsilon model if v-prediction model not found
-        if id.arch is Arch.illu_v:
-            if result := self.resources.get(id._replace(arch=Arch.illu).string):
-                return result
         # Search for architecture-agnostic model
         return self.resources.get(id._replace(arch=Arch.all).string)
 
     def arch_of(self, checkpoint: str):
         if info := self.checkpoints.get(checkpoint):
             return info.arch
-        return Arch.from_checkpoint_name(checkpoint)
+        return Arch.auto
 
     def for_arch(self, arch: Arch):
         return ModelDict(self, ResourceKind.upscaler, arch)
@@ -251,11 +243,6 @@ class ModelDict:
         return self._models.resource(self.kind, key, self.arch)
 
     def find(self, key: ControlMode | UpscalerName | str, allow_universal=False) -> str | None:
-        # Composition/Style modes use same IP-Adapter model as Reference with different weighting
-        is_sd = self.arch is Arch.sd15 or self.arch.is_sdxl_like
-        if key in [ControlMode.style, ControlMode.composition] and is_sd:
-            key = ControlMode.reference
-
         result = self._models.find(ResourceId(self.kind, self.arch, key))
         # Fallback to universal model if not found
         if result is None and allow_universal:
@@ -267,7 +254,6 @@ class ModelDict:
         return (
             self.control.find(mode, allow_universal)
             or self.model_patch.find(mode, allow_universal)
-            or self.ip_adapter.find(mode)
             or self.lora.find(mode)
         )
 
@@ -279,20 +265,12 @@ class ModelDict:
         return ModelDict(self._models, ResourceKind.text_encoder, self.arch)
 
     @property
-    def clip_vision(self):
-        return self._models.resource(ResourceKind.clip_vision, "ip_adapter", self.arch)
-
-    @property
     def upscale(self):
         return ModelDict(self._models, ResourceKind.upscaler, Arch.all)
 
     @property
     def control(self):
         return ModelDict(self._models, ResourceKind.controlnet, self.arch)
-
-    @property
-    def ip_adapter(self):
-        return ModelDict(self._models, ResourceKind.ip_adapter, self.arch)
 
     @property
     def inpaint(self):
@@ -309,14 +287,6 @@ class ModelDict:
     @property
     def vae(self):
         return self._models.resource(ResourceKind.vae, "default", self.arch)
-
-    @property
-    def fooocus_inpaint(self):
-        assert self.arch is Arch.sdxl
-        return {
-            "head": self._models.resource(ResourceKind.inpaint, "fooocus_head", Arch.sdxl),
-            "patch": self._models.resource(ResourceKind.inpaint, "fooocus_patch", Arch.sdxl),
-        }
 
     @property
     def all(self):
@@ -351,7 +321,6 @@ class TranslationPackage(NamedTuple):
 
 @dataclass(frozen=True)
 class ClientFeatures:
-    ip_adapter: bool = True
     translation: bool = True
     languages: list[TranslationPackage] = field(default_factory=list)
     max_upload_size: int = 0
@@ -429,7 +398,7 @@ def resolve_arch(style: Style, client: Client | ClientModels | None = None):
         if checkpoint != "not-found":
             arch = models.arch_of(checkpoint)
     elif style.checkpoints:
-        arch = style.architecture.resolve(style.checkpoints[0])
+        arch = style.architecture
 
     if Arch.is_compatible(style.architecture, arch):
         arch = style.architecture  # user override with compatible arch
@@ -461,8 +430,6 @@ def loras_to_upload(workflow: WorkflowInput, client_models: ClientModels):
     for lora in workflow_loras:
         if lora.name in client_models.loras:
             continue
-        if not lora.storage_id and lora.name in _lcm_loras:
-            raise ValueError(_lcm_warning)
         if not lora.storage_id:
             raise ValueError(f"Lora model is not available: {lora.name}")
         lora_file = FileLibrary.instance().loras.find_local(lora.name)
@@ -472,7 +439,3 @@ def loras_to_upload(workflow: WorkflowInput, client_models: ClientModels):
             raise ValueError(_("LoRA model file not found") + f" {lora_file.path}")
         assert lora.storage_id == lora_file.hash
         yield lora_file
-
-
-_lcm_loras = ["lcm-lora-sdv1-5.safetensors", "lcm-lora-sdxl.safetensors"]
-_lcm_warning = "LCM is no longer supported by the server. Please change the Style's sampling method to 'Realtime - Hyper'"

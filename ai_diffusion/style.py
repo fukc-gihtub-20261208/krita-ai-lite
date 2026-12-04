@@ -63,14 +63,6 @@ class StyleSettings:
         _("Model to encode and decode images. Commonly affects saturation and sharpness."),
     )
 
-    clip_skip = Setting(
-        _("Clip Skip"),
-        0,
-        _(
-            "Clip layers to omit at the end. Some checkpoints prefer a different value than the default."
-        ),
-    )
-
     v_prediction_zsnr = Setting(
         _("V-Prediction / Zero Terminal SNR"),
         False,
@@ -111,7 +103,7 @@ class StyleSettings:
         _("Value which indicates how closely image generation follows the text prompt"),
     )
 
-    live_sampler = Setting(_("Sampler"), "Realtime - Hyper", sampler.desc)
+    live_sampler = Setting(_("Sampler"), "Flux - Euler simple", sampler.desc)
     live_sampler_steps = Setting(_("Sampler Steps"), 6, sampler_steps.desc)
     live_cfg_scale = Setting(_("Guidance Strength (CFG Scale)"), 1.8, cfg_scale.desc)
 
@@ -126,7 +118,6 @@ class Style(QObject):
     style_prompt: str = StyleSettings.style_prompt.default
     negative_prompt: str = StyleSettings.negative_prompt.default
     vae: str = StyleSettings.vae.default
-    clip_skip: int = StyleSettings.clip_skip.default
     v_prediction_zsnr: bool = StyleSettings.v_prediction_zsnr.default
     rescale_cfg: float = StyleSettings.rescale_cfg.default
     self_attention_guidance: bool = StyleSettings.self_attention_guidance.default
@@ -221,7 +212,6 @@ class Style(QObject):
         return CheckpointInput(
             checkpoint=self.preferred_checkpoint(available_checkpoints),
             vae=self.vae,
-            clip_skip=self.clip_skip,
             v_prediction_zsnr=self.v_prediction_zsnr,
             rescale_cfg=self.rescale_cfg,
             loras=[LoraInput.from_dict(l) for l in self.loras if l.get("enabled", True)],
@@ -446,13 +436,10 @@ legacy_map = {
     "DPM++ SDE Karras": "Turbo/Lightning Merge - DPM++ SDE",
     "Lightning": "Lightning Merge - Euler A Uniform",
     "UniPC BH2": "Fast - UniPC BH2",
-    "LCM": "Realtime - LCM",
     "Default": "Default - DPM++ 2M",
     "Creative": "Creative - DPM++ 2M SDE",
     "Turbo/Lightning Merge": "Turbo/Lightning Merge - DPM++ SDE",
     "Fast": "Fast - UniPC BH2",
-    "Realtime LCM": "Realtime - LCM",
-    "Realtime Lightning": "Realtime - Lightning",
 }
 _sampler_map = {
     "DDIM": "ddim",

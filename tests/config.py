@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ai_diffusion.backend.resources import Arch, default_checkpoints
+from ai_diffusion.backend.resources import Arch
 
 test_dir = Path(__file__).parent
 root_dir = test_dir.parent
@@ -11,11 +11,9 @@ reference_dir = test_dir / "references"
 benchmark_dir = test_dir / "benchmark"
 
 default_checkpoint = {
-    Arch.sd15: default_checkpoints[0].filename,
-    Arch.sdxl: "RealVisXL_V5.0_fp16.safetensors",
-    Arch.flux: "flux1-krea-dev_fp8_scaled.safetensors",
-    Arch.flux_k: "flux1-dev-kontext_fp8_scaled.safetensors",
     Arch.flux2_4b: "flux-2-klein-4b.safetensors",
+    Arch.flux2_9b: "flux-2-klein-9b.safetensors",
+    Arch.qwen_e_p: "qwen_image_edit_2511_fp8mixed.safetensors",
     Arch.zimage: "z_image_turbo_fp8_e4m3fn.safetensors",
     Arch.anima: "anima-base-v1.0.safetensors",
 }

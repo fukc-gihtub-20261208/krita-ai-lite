@@ -609,7 +609,7 @@ def test_expand():
 
     models = ClientModels()
     models.checkpoints = {
-        "checkpoint.safetensors": CheckpointInfo("checkpoint.safetensors", Arch.sd15)
+        "checkpoint.safetensors": CheckpointInfo("checkpoint.safetensors", Arch.zimage)
     }
 
     style_input = CustomStyleInput(

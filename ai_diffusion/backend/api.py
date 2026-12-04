@@ -56,14 +56,12 @@ class LoraInput:
 @dataclass
 class CheckpointInput:
     checkpoint: str
-    version: Arch = Arch.sd15
+    version: Arch = Arch.auto
     vae: str = ""
     loras: list[LoraInput] = field(default_factory=list)
-    clip_skip: int = 0
     v_prediction_zsnr: bool = False
     rescale_cfg: float = 0.7
     self_attention_guidance: bool = False
-    dynamic_caching: bool = False
     tiled_vae: bool = False
 
 
@@ -149,8 +147,6 @@ class InpaintParams:
     feather: int = 0
     blend: int = 0
     use_inpaint_model: bool = False
-    use_condition_mask: bool = False
-    use_reference: bool = False
 
     def clamped(self):
         params = copy(self)

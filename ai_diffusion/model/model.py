@@ -446,7 +446,7 @@ class DocumentModel(QObject, ObservableProperties):
         if strength < 1.0 or self.is_editing:
             workflow_kind = WorkflowKind.refine
         client = self._connection.client
-        min_mask_size = 512 if self.arch is Arch.sd15 else 800
+        min_mask_size = 800
         extent = self._doc.extent
         regions = self.active_regions
         region_layer = None

@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from pathlib import Path
 
 import pytest
@@ -14,16 +15,14 @@ from ai_diffusion.backend.api import (
     WorkflowInput,
     WorkflowKind,
 )
-from ai_diffusion.backend.client import ClientEvent, resolve_arch
+from ai_diffusion.backend.client import ClientEvent, ClientModels, resolve_arch
 from ai_diffusion.backend.comfy_client import ComfyClient, parse_url, websocket_url
 from ai_diffusion.backend.network import NetworkError
-from ai_diffusion.backend.resources import ControlMode
 from ai_diffusion.files import File, FileFormat, FileLibrary
 from ai_diffusion.image import Extent
 from ai_diffusion.style import Arch, Style
 from ai_diffusion.util import ensure
 
-from .config import default_checkpoint
 from .conftest import qtapp
 
 
@@ -44,13 +43,18 @@ def comfy_server(qtapp):
     yield url
 
 
-def make_default_work(size=512, steps=20):
+def make_default_work(models: ClientModels, size=512, steps=20):
+    # any checkpoint the server actually has; the test only exercises job lifecycle.
+    # Unique seed: ComfyUI rejects re-running a prompt hash it has already executed.
+    checkpoint = next(iter(models.checkpoints))
     return WorkflowInput(
         WorkflowKind.generate,
-        models=CheckpointInput(default_checkpoint[Arch.sd15]),
+        models=CheckpointInput(checkpoint, version=models.checkpoints[checkpoint].arch),
         images=ImageInput.from_extent(Extent(size, size)),
         conditioning=ConditioningInput("a photo of a cat", "a photo of a dog"),
-        sampling=SamplingInput("euler", "normal", cfg_scale=7.0, total_steps=steps),
+        sampling=SamplingInput(
+            "euler", "normal", cfg_scale=7.0, total_steps=steps, seed=int(uuid.uuid4().int % 2**31)
+        ),
     )
 
 
@@ -80,7 +84,7 @@ async def test_cancel(comfy_server: str, cancel_point):
             assert msg.event is not ClientEvent.finished
             assert msg.job_id in (job_id, "")
             if not job_id:
-                job_id = await client.enqueue(make_default_work(steps=1000))
+                job_id = await client.enqueue(make_default_work(client.models, steps=1000))
                 assert client.queued_count == 1
             if not interrupted:
                 if cancel_point == "after_enqueue":
@@ -96,7 +100,7 @@ async def test_cancel(comfy_server: str, cancel_point):
                 assert msg.job_id == job_id
                 assert not client.is_executing and client.queued_count == 0
 
-                job_id = await client.enqueue(make_default_work(size=320, steps=1))
+                job_id = await client.enqueue(make_default_work(client.models, size=320, steps=1))
                 stage = 1
                 assert client.queued_count == 1
             elif msg.event is ClientEvent.progress:
@@ -153,11 +157,11 @@ def check_client_info(client: ComfyClient):
     for filename, cp in client.models.checkpoints.items():
         assert cp.filename == filename
         assert cp.filename.startswith(cp.name)
-        assert cp.format is FileFormat.checkpoint
+        assert cp.format in (FileFormat.checkpoint, FileFormat.diffusion)
 
     assert len(client.models.resources) >= len(resources.required_resource_ids)
-    inpaint = client.models.for_arch(Arch.sd15).control[ControlMode.inpaint]
-    assert inpaint and "inpaint" in inpaint
+    inpaint = client.models.for_arch(Arch.zimage).inpaint.find("default")
+    assert inpaint is not None
 
 
 def check_resolve_sd_version(client: ComfyClient, arch: Arch):
@@ -166,7 +170,8 @@ def check_resolve_sd_version(client: ComfyClient, arch: Arch):
     style.architecture = Arch.auto
     style.checkpoints = [checkpoint.filename]
     assert resolve_arch(style, client) == arch
-    assert resolve_arch(style, None) == arch
+    # architecture is detected from the server's model info, not the file name
+    assert resolve_arch(style, None) == Arch.auto
 
 
 @qtapp
@@ -178,8 +183,8 @@ async def test_info(pytestconfig, comfy_server: str):
     check_client_info(client)
     await client.refresh()
     check_client_info(client)
-    check_resolve_sd_version(client, Arch.sd15)
-    # check_resolve_sd_version(client, Arch.sdxl) # no SDXL checkpoint in default installation
+    check_resolve_sd_version(client, Arch.zimage)
+    check_resolve_sd_version(client, Arch.flux2_4b)
 
 
 @qtapp
@@ -192,10 +197,12 @@ async def test_upload_lora(comfy_server: str, tmp_path: Path):
 
     client = ComfyClient(comfy_server)
     await client.connect()
+    async for _ in client.discover_models(refresh=False):
+        pass
     if file.id in client.models.loras:
         client.models.loras.remove(file.id)
 
-    input = make_default_work()
+    input = make_default_work(client.models)
     assert input.models is not None
     input.models.loras = [LoraInput(file.id, 1.0, storage_id=ensure(file.hash))]
 

@@ -43,7 +43,7 @@ def _make_model(krita_doc: MockKritaDocument, workflows_dir: Path) -> DocumentMo
     return DocumentModel(doc, conn, wf_coll)
 
 
-def _make_style(filename: str = "test.json", checkpoint: str = "test_sd15.safetensors") -> Style:
+def _make_style(filename: str = "test.json", checkpoint: str = "test-model.safetensors") -> Style:
     style = Style(Path(filename))
     style.checkpoints = [checkpoint]
     return style

@@ -18,7 +18,6 @@ from ai_diffusion.backend.client import (
 )
 from ai_diffusion.backend.resources import (
     Arch,
-    ControlMode,
     ResourceKind,
     UpscalerName,
     resource_id,
@@ -54,14 +53,11 @@ class MockClient(Client):
 
         # Populate default resources so Model and workflow tests work out of the box
         # without requiring per-test boilerplate.
-        _checkpoint = "test_sd15.safetensors"
-        self.models.checkpoints[_checkpoint] = CheckpointInfo(_checkpoint, Arch.sd15)
+        _checkpoint = "test-model.safetensors"
+        self.models.checkpoints[_checkpoint] = CheckpointInfo(_checkpoint, Arch.qwen2)
         _upscaler = "4x_NMKD-Superscale-SP_178000_G.pth"
         self.models.upscalers = [_upscaler]
         self.models.resources = {
-            resource_id(ResourceKind.controlnet, Arch.sd15, ControlMode.inpaint): (
-                "control_v11p_sd15_inpaint.pth"
-            ),
             resource_id(ResourceKind.upscaler, Arch.all, UpscalerName.default): _upscaler,
         }
 
@@ -146,3 +142,4 @@ class MockClient(Client):
     def close(self):
         """Signal listen() to stop iterating."""
         self._queue.put_nowait(None)
+

@@ -49,7 +49,7 @@ _default_conditioning = ConditioningInput("")
 def automatic_inpaint(
     image_extent: Extent,
     bounds: Bounds,
-    sd_ver: Arch = Arch.sd15,
+    sd_ver: Arch = Arch.zimage,
     cond: ConditioningInput = _default_conditioning,
 ):
     mode = workflow.detect_inpaint_mode(image_extent, bounds)
@@ -64,31 +64,24 @@ def test_inpaint_params():
     bounds = Bounds(0, 0, 100, 100)
     no_cond = ConditioningInput("")
 
-    a = detect_inpaint(InpaintMode.fill, bounds, Arch.sd15, no_cond, 1.0)
-    assert a.fill is FillMode.blur and a.use_inpaint_model and a.use_reference
+    a = detect_inpaint(InpaintMode.fill, bounds, Arch.zimage, no_cond, 1.0)
+    assert a.fill is FillMode.blur and a.use_inpaint_model
 
-    b = detect_inpaint(InpaintMode.add_object, bounds, Arch.sd15, no_cond, 1.0)
-    assert b.fill is FillMode.neutral and not b.use_condition_mask
+    b = detect_inpaint(InpaintMode.add_object, bounds, Arch.zimage, no_cond, 1.0)
+    assert b.fill is FillMode.neutral
 
-    c = detect_inpaint(InpaintMode.replace_background, bounds, Arch.sdxl, no_cond, 1.0)
-    assert c.fill is FillMode.replace and c.use_inpaint_model and not c.use_reference
+    c = detect_inpaint(InpaintMode.replace_background, bounds, Arch.anima, no_cond, 1.0)
+    assert c.fill is FillMode.replace and c.use_inpaint_model
+
+    g = detect_inpaint(InpaintMode.fill, bounds, Arch.zimage, no_cond, 0.9)
+    assert g.fill is FillMode.blur and not g.use_inpaint_model
 
     prompt = ConditioningInput("prompt")
-    d = detect_inpaint(InpaintMode.add_object, bounds, Arch.sd15, prompt, 1.0)
-    assert d.use_condition_mask
-
-    prompt.control = [ControlInput(ControlMode.line_art, Image.create(Extent(4, 4)))]
-    e = detect_inpaint(InpaintMode.add_object, bounds, Arch.sd15, prompt, 1.0)
-    assert not e.use_condition_mask
-
     prompt.edit_reference = True
-    f = detect_inpaint(InpaintMode.fill, bounds, Arch.sd15, prompt, 1.0)
+    f = detect_inpaint(InpaintMode.fill, bounds, Arch.zimage, prompt, 1.0)
     assert f.fill is FillMode.none
 
-    g = detect_inpaint(InpaintMode.fill, bounds, Arch.anima, no_cond, 1.0)
-    assert g.fill is FillMode.blur and g.use_inpaint_model
-
-    h = detect_inpaint(InpaintMode.fill, bounds, Arch.flux_k, no_cond, 1.0)
+    h = detect_inpaint(InpaintMode.fill, bounds, Arch.qwen_e, no_cond, 1.0)
     assert h.fill is FillMode.none
 
 
@@ -126,7 +119,7 @@ def test_anima_lllite_control_workflow():
 
 def test_prepare_lora():
     models = ClientModels()
-    models.checkpoints = {"CP": CheckpointInfo("CP", Arch.sd15)}
+    models.checkpoints = {"CP": CheckpointInfo("CP", Arch.zimage)}
     models.loras = [
         "PINK_UNICORNS.safetensors",
         "MOTHER_OF_PEARL.safetensors",
@@ -146,7 +139,7 @@ def test_prepare_lora():
     style.loras.append({"name": "MOTHER_OF_PEARL.safetensors", "strength": 0.33})
 
     cond = ConditioningInput("test <lora:PINK_UNICORNS:0.77> baloon <lora:x/FRACTAL> space")
-    result = workflow.prepare_prompts(cond, style, seed=29, arch=Arch.sd15, files=files)
+    result = workflow.prepare_prompts(cond, style, seed=29, arch=Arch.zimage, files=files)
     assert result.conditioning and result.conditioning.positive == "test  baloon  space crab"
     assert result.loras
     assert LoraInput("PINK_UNICORNS.safetensors", 0.77) in result.loras
@@ -179,13 +172,13 @@ def test_prepare_negative():
     cond = ConditioningInput("positive prompt")
     cond.negative = "piong"
 
-    result = workflow.prepare_prompts(cond, style, seed=1, arch=Arch.sd15, files=files)
+    result = workflow.prepare_prompts(cond, style, seed=1, arch=Arch.zimage, files=files)
     assert result.conditioning.negative == "neg-beg piong neg-end"
     assert result.metadata["negative_prompt"] == "piong"
     assert result.metadata["negative_prompt_final"] == "neg-beg piong neg-end"
 
     # CFG=1.0 -> empty negative prompt
-    live = workflow.prepare_prompts(cond, style, 1, Arch.sd15, files=files, is_live=True)
+    live = workflow.prepare_prompts(cond, style, 1, Arch.zimage, files=files, is_live=True)
     assert live.conditioning.negative == ""
     assert live.metadata["negative_prompt"] == "piong"
     assert live.metadata["negative_prompt_final"] == ""
@@ -205,7 +198,7 @@ def test_prepare_wildcards():
         RegionInput(mask, Bounds(0, 0, 10, 10), "no wildcards"),
     ]
 
-    result = workflow.prepare_prompts(cond, style, seed=1, arch=Arch.sd15, files=files)
+    result = workflow.prepare_prompts(cond, style, seed=1, arch=Arch.zimage, files=files)
 
     assert result.conditioning is not None
     assert result.conditioning.positive == "a x b 300 c"
@@ -227,7 +220,7 @@ def test_prepare_wildcards():
     assert result.metadata["regions"][1].get("prompt_eval") is None
 
 
-@pytest.mark.parametrize("arch", [Arch.sd15, Arch.qwen_e_p])
+@pytest.mark.parametrize("arch", [Arch.zimage, Arch.qwen_e_p])
 def test_prepare_prompt_layers(arch: Arch):
     files = FileLibrary(FileCollection(), FileCollection())
     mask = Mask.rectangle(Bounds(0, 0, 10, 10), Bounds(0, 0, 10, 10)).to_image()
@@ -248,7 +241,7 @@ def test_prepare_prompt_layers(arch: Arch):
     assert result.conditioning is not None
     assert result.metadata["prompt"] == "prompt <layer:layer1> for <layer:layer2>"
     assert result.metadata.get("prompt_eval") is None
-    if arch is Arch.sd15:
+    if arch is Arch.zimage:
         assert result.conditioning.positive == "prompt  for"
         assert result.metadata["prompt_final"] == f"prompt  for, {style.style_prompt}"
     else:
@@ -276,7 +269,7 @@ def test_prepare_prompt_instructions():
     assert result.conditioning.positive == expected_prompt
 
 
-@pytest.mark.parametrize("arch", [Arch.sdxl, Arch.flux2_4b, Arch.flux2_9b])
+@pytest.mark.parametrize("arch", [Arch.flux2_4b, Arch.flux2_9b])
 def test_prepare_prompt_inpaint(arch):
     files = FileLibrary(FileCollection(), FileCollection())
     style = Style(Path("default.json"))
@@ -286,13 +279,10 @@ def test_prepare_prompt_inpaint(arch):
 
     result = workflow.prepare_prompts(cond, style, 1, arch, mode, files=files)
     assert result.conditioning is not None
-    match arch:
-        case Arch.flux2_4b:
-            expected_prompt = "Remove the object.\n\ninpaint prompt"
-        case Arch.flux2_9b:
-            expected_prompt = "Expand the image to fill the empty canvas.\n\ninpaint prompt"
-        case _:
-            expected_prompt = "inpaint prompt"
+    if arch is Arch.flux2_4b:
+        expected_prompt = "Remove the object.\n\ninpaint prompt"
+    else:
+        expected_prompt = "Expand the image to fill the empty canvas.\n\ninpaint prompt"
     assert result.conditioning.positive == expected_prompt
     assert result.conditioning.edit_reference == arch.supports_edit
 
@@ -309,7 +299,7 @@ def test_inpaint(qtapp, client):
     image = Image.load(image_dir / "beach_768x512.webp")
     mask = Mask.rectangle(Bounds(40, 40, 320, 200), Bounds(0, 80, 400, 280))
     cond = ConditioningInput("beach, the sea, cliffs, palm trees")
-    inpaint = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.sd15, cond, 1.0)
+    inpaint = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.zimage, cond, 1.0)
     inpaint.feather = 32
     inpaint.grow = 4 + inpaint.feather // 2
     inpaint.blend = 21
@@ -318,7 +308,7 @@ def test_inpaint(qtapp, client):
         client,
         canvas=image,
         mask=mask,
-        style=default_style(client, Arch.sd15),
+        style=default_style(client, Arch.zimage),
         cond=cond,
         perf=PerformanceSettings(batch_size=3),  # max 3 images@512x512 -> 2 images@768x512
         inpaint=inpaint,
@@ -335,7 +325,7 @@ def test_inpaint(qtapp, client):
     qtapp.run(main())
 
 
-@pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl, Arch.zimage, Arch.flux2_4b, Arch.anima])
+@pytest.mark.parametrize("sdver", [Arch.zimage, Arch.flux2_4b, Arch.anima])
 def test_inpaint_upscale(qtapp, client, sdver):
     image = Image.load(image_dir / "beach_1536x1024.webp")
     mask = Mask.rectangle(Bounds(150, 150, 768, 512), Bounds(150, 50, 1068, 812))
@@ -391,7 +381,7 @@ def test_inpaint_area_conditioning(qtapp, client):
         canvas=image,
         mask=mask,
         cond=prompt,
-        inpaint=detect_inpaint(InpaintMode.add_object, mask.bounds, Arch.sd15, prompt, 1.0),
+        inpaint=detect_inpaint(InpaintMode.add_object, mask.bounds, Arch.zimage, prompt, 1.0),
     )
     run_and_save(qtapp, client, job, "test_inpaint_area_conditioning", image, mask)
 
@@ -406,18 +396,16 @@ def test_inpaint_remove_object(qtapp, client):
         canvas=image,
         mask=mask,
         cond=cond,
-        inpaint=detect_inpaint(InpaintMode.remove_object, mask.bounds, Arch.sd15, cond, 1.0),
+        inpaint=detect_inpaint(InpaintMode.remove_object, mask.bounds, Arch.zimage, cond, 1.0),
     )
     run_and_save(qtapp, client, job, "test_inpaint_remove_object", image, mask)
 
 
-@pytest.mark.parametrize("setup", ["sd15", "sdxl", "flux", "flux_k", "flux2"])
+@pytest.mark.parametrize("setup", ["zimage", "anima", "flux2"])
 def test_refine(qtapp, client, setup):
     sdver, extent, strength = {
-        "sd15": (Arch.sd15, Extent(768, 508), 0.5),
-        "sdxl": (Arch.sdxl, Extent(1111, 741), 0.5),
-        "flux": (Arch.flux, Extent(1111, 741), 0.65),
-        "flux_k": (Arch.flux_k, Extent(1111, 741), 1.0),
+        "zimage": (Arch.zimage, Extent(768, 508), 0.5),
+        "anima": (Arch.anima, Extent(1111, 741), 0.5),
         "flux2": (Arch.flux2_4b, Extent(1111, 741), 1.0),
     }[setup]
     image = Image.load(image_dir / "beach_1536x1024.webp")
@@ -437,18 +425,18 @@ def test_refine(qtapp, client, setup):
     assert result.extent == extent
 
 
-@pytest.mark.parametrize("setup", ["sd15_0.4", "sd15_0.6", "sdxl_0.7", "flux_0.6"])
+@pytest.mark.parametrize("setup", ["zimage_0.4", "zimage_0.6", "anima_0.7", "flux2_0.6"])
 def test_refine_region(qtapp, client, setup):
     sdver, strength = {
-        "sd15_0.4": (Arch.sd15, 0.4),
-        "sd15_0.6": (Arch.sd15, 0.6),
-        "sdxl_0.7": (Arch.sdxl, 0.7),
-        "flux_0.6": (Arch.flux, 0.6),
+        "zimage_0.4": (Arch.zimage, 0.4),
+        "zimage_0.6": (Arch.zimage, 0.6),
+        "anima_0.7": (Arch.anima, 0.7),
+        "flux2_0.6": (Arch.flux2_4b, 0.6),
     }[setup]
     image = Image.load(image_dir / "lake_region.webp")
     mask = Mask.load(image_dir / "lake_region_mask.png")
     prompt = ConditioningInput("waterfall")
-    params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.sd15, prompt, strength)
+    params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.zimage, prompt, strength)
     job = create(
         WorkflowKind.refine_region,
         client,
@@ -467,13 +455,13 @@ def test_differential_diffusion(qtapp, client):
     image = Image.scale(Image.load(image_dir / "beach_1536x1024.webp"), Extent(768, 512))
     mask = Mask.load(image_dir / "differential_diffusion_mask.webp")
     prompt = ConditioningInput("barren plain, volcanic wasteland, burned trees")
-    params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.sd15, prompt, 0.9)
+    params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.zimage, prompt, 0.9)
     job = create(
         WorkflowKind.refine_region,
         client,
         canvas=image,
         mask=mask,
-        style=default_style(client, Arch.sd15),
+        style=default_style(client, Arch.zimage),
         cond=prompt,
         strength=0.9,
         inpaint=params,
@@ -511,7 +499,7 @@ def region_prompt():
     return prompt
 
 
-@pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl])
+@pytest.mark.parametrize("sdver", [Arch.anima])
 def test_regions(qtapp, client, sdver: Arch):
     style = default_style(client, sdver)
     job = create(
@@ -527,7 +515,7 @@ def test_regions_inpaint(qtapp, client, kind: WorkflowKind):
     prompt = region_prompt()
     prompt.regions = prompt.regions[:2] + prompt.regions[3:]
     prompt.regions[0].mask = Mask.load(image_dir / "region_mask_bg2.png").to_image()
-    params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.sd15, prompt, 1.0)
+    params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.zimage, prompt, 1.0)
     strength = 0.7 if kind is WorkflowKind.refine_region else 1.0
     job = create(
         kind, client, canvas=image, mask=mask, cond=prompt, inpaint=params, strength=strength
@@ -546,47 +534,6 @@ def test_regions_upscale(qtapp, client: Client):
         upscale_factor=2,
     )
     run_and_save(qtapp, client, job, "test_regions_upscale")
-
-
-def test_regions_ip_adapter(qtapp, client: Client):
-    cat = Image.load(image_dir / "cat.webp")
-    flowers = Image.load(image_dir / "flowers.webp")
-    prompt = region_prompt()
-    prompt.regions[2].positive = ""
-    prompt.regions[2].control.append(ControlInput(ControlMode.reference, flowers))
-    prompt.regions[3].positive = ""
-    prompt.regions[3].control.append(ControlInput(ControlMode.reference, cat))
-    job = create(WorkflowKind.generate, client, canvas=Extent(1024, 1024), cond=prompt)
-    run_and_save(qtapp, client, job, "test_regions_ip_adapter")
-
-
-def test_regions_lora(qtapp, client: Client):
-    files = FileLibrary.instance()
-    files.loras.add(File.local(test_dir / "data" / "LowRA.safetensors"))
-    files.loras.add(File.local(test_dir / "data" / "Ink scenery.safetensors"))
-    root_text = "snowy landscape, tundra, illustration, truck in the distance"
-    lines = Image.load(image_dir / "truck_landscape_lines.webp")
-    prompt = ConditioningInput(root_text)
-    prompt.regions = [
-        RegionInput(
-            Mask.load(image_dir / "region_mask_bg.png").to_image(),
-            Bounds(0, 0, 1024, 1024),
-            "frozen lake . " + root_text,
-        ),
-        RegionInput(
-            Mask.load(image_dir / "region_mask_3.png").to_image(),
-            Bounds(600, 150, 424, 600),
-            "truck on an abandoned road . <lora:LowRA:1.0>" + root_text,
-        ),
-        RegionInput(
-            Mask.load(image_dir / "region_mask_2.png").to_image(),
-            Bounds(0, 250, 355, 700),
-            "ink scenery, mountains, trees, <lora:Ink scenery:2.0>" + root_text,
-        ),
-    ]
-    prompt.control = [ControlInput(ControlMode.soft_edge, lines, 0.5)]
-    job = create(WorkflowKind.generate, client, canvas=Extent(1024, 1024), cond=prompt, files=files)
-    run_and_save(qtapp, client, job, "test_regions_lora")
 
 
 @pytest.mark.parametrize(
@@ -632,7 +579,7 @@ def test_control_scribble(qtapp, client, op):
         inpaint_image = Image.scale(inpaint_image, Extent(1024, 1024))
         scaled_mask = Image.scale(Image(mask.image), Extent(512, 1024))
         mask = Mask(Bounds(512, 0, 512, 1024), scaled_mask._qimage)
-        params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.sd15, prompt, 1.0)
+        params = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.zimage, prompt, 1.0)
         args = {
             "kind": WorkflowKind.inpaint,
             "canvas": inpaint_image,
@@ -648,7 +595,6 @@ def test_control_scribble(qtapp, client, op):
 
 
 _control_lines_setup = {
-    "sdxl": (Arch.sdxl, ControlMode.soft_edge, 0.7),
     "zimage": (Arch.zimage, ControlMode.soft_edge, 0.7),
     "anima": (Arch.anima, ControlMode.line_art, 1.0),
 }
@@ -715,82 +661,13 @@ def test_create_open_pose_vector(qtapp, client: Client):
     qtapp.run(main())
 
 
-@pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl])
-def test_ip_adapter(qtapp, client, sdver):
-    image = Image.load(image_dir / "cat.webp")
-    prompt = ConditioningInput("cat on a rooftop in paris")
-    prompt.control = [ControlInput(ControlMode.reference, image, 0.6)]
-    extent = Extent(512, 512) if sdver == Arch.sd15 else Extent(1024, 1024)
-    style = default_style(client, sdver)
-    job = create(WorkflowKind.generate, client, style=style, canvas=extent, cond=prompt)
-    run_and_save(qtapp, client, job, f"test_ip_adapter_{sdver.name}")
-
-
-def test_ip_adapter_region(qtapp, client):
-    image = Image.load(image_dir / "flowers.webp")
-    mask = Mask.load(image_dir / "flowers_mask.png")
-    control_img = Image.load(image_dir / "pegonia.webp")
-    prompt = ConditioningInput("potted flowers")
-    prompt.control = [ControlInput(ControlMode.reference, control_img, 0.7)]
-    inpaint = automatic_inpaint(image.extent, mask.bounds, Arch.sd15, prompt)
-    job = create(
-        WorkflowKind.refine_region,
-        client,
-        canvas=image,
-        mask=mask,
-        inpaint=inpaint,
-        cond=prompt,
-        strength=0.6,
-    )
-    run_and_save(qtapp, client, job, "test_ip_adapter_region", image, mask)
-
-
-def test_ip_adapter_batch(qtapp, client):
-    image1 = Image.load(image_dir / "cat.webp")
-    image2 = Image.load(image_dir / "pegonia.webp")
-    control = [
-        ControlInput(ControlMode.reference, image1, 1.0),
-        ControlInput(ControlMode.reference, image2, 1.0),
-    ]
-    cond = ConditioningInput("", control=control)
-    job = create(WorkflowKind.generate, client, canvas=Extent(512, 512), cond=cond)
-    run_and_save(qtapp, client, job, "test_ip_adapter_batch")
-
-
-def test_style_composition_sdxl(qtapp, client):
-    style_image = Image.load(image_dir / "watercolor.webp")
-    composition_image = Image.load(image_dir / "flowers.webp")
-    control = [
-        ControlInput(ControlMode.style, style_image, 1.0),
-        ControlInput(ControlMode.composition, composition_image, 0.8),
-    ]
-    job = create(
-        WorkflowKind.generate,
-        client,
-        canvas=Extent(1024, 1024),
-        cond=ConditioningInput("", control=control),
-        style=default_style(client, Arch.sdxl),
-    )
-    run_and_save(qtapp, client, job, "test_style_composition")
-
-
-@pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl])
-def test_ip_adapter_face(qtapp, client, sdver):
-    extent = Extent(650, 650) if sdver == Arch.sd15 else Extent(1024, 1024)
-    image = Image.load(image_dir / "face.webp")
-    cond = ConditioningInput("portrait photo of a woman at a garden party")
-    cond.control = [ControlInput(ControlMode.face, image, 0.9)]
-    job = create(WorkflowKind.generate, client, canvas=extent, cond=cond)
-    run_and_save(qtapp, client, job, f"test_ip_adapter_face_{sdver.name}")
-
-
 def test_upscale_simple(qtapp, client: Client):
     image = Image.load(image_dir / "beach_768x512.webp")
     job = workflow.prepare_upscale_simple(image, client.models.default_upscaler, 2.0)
     run_and_save(qtapp, client, job, "test_upscale_simple")
 
 
-@pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl])
+@pytest.mark.parametrize("sdver", [Arch.zimage])
 def test_upscale_tiled(qtapp, client: Client, sdver):
     image = Image.load(image_dir / "beach_768x512.webp")
     job = create(
@@ -818,24 +695,21 @@ def test_generate_live(qtapp, client):
     run_and_save(qtapp, client, job, "test_generate_live")
 
 
-@pytest.mark.parametrize("sdver", [Arch.sd15, Arch.sdxl])
-def test_refine_live(qtapp, client, sdver):
+def test_refine_live(qtapp, client):
     image = Image.load(image_dir / "pegonia.webp")
-    if sdver is Arch.sdxl:
-        image = Image.scale(image, Extent(1024, 1024))  # result will be a bit blurry
     job = create(
         WorkflowKind.refine,
         client,
-        style=default_style(client, sdver),
+        style=default_style(client),
         canvas=image,
         cond=ConditioningInput(""),
         strength=0.4,
         is_live=True,
     )
-    run_and_save(qtapp, client, job, f"test_refine_live_{sdver.name}")
+    run_and_save(qtapp, client, job, "test_refine_live")
 
 
-@pytest.mark.parametrize("arch", [Arch.flux_k, Arch.flux2_4b])
+@pytest.mark.parametrize("arch", [Arch.flux2_4b, Arch.qwen_e_p])
 def test_edit(qtapp, client, arch):
     image = Image.load(image_dir / "flowers.webp")
     style = default_style(client, arch)
@@ -845,7 +719,7 @@ def test_edit(qtapp, client, arch):
     run_and_save(qtapp, client, job, f"test_edit_{arch.name}")
 
 
-@pytest.mark.parametrize("arch", [Arch.flux_k, Arch.flux2_4b])
+@pytest.mark.parametrize("arch", [Arch.flux2_4b, Arch.qwen_e_p])
 def test_edit_selection(qtapp, client, arch):
     image = Image.load(image_dir / "flowers.webp")
     mask = Mask.load(image_dir / "flowers_mask.png")
@@ -915,7 +789,7 @@ def test_fill_control_max_pixels(qtapp, client):
     depth = Image.load(image_dir / "beach_depth_2304x1536.webp")
     prompt = ConditioningInput("beach, the sea, cliffs, palm trees")
     prompt.control = [ControlInput(ControlMode.depth, depth)]
-    inpaint = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.sd15, prompt, 1.0)
+    inpaint = detect_inpaint(InpaintMode.fill, mask.bounds, Arch.zimage, prompt, 1.0)
     job = create(
         WorkflowKind.inpaint,
         client,
@@ -935,7 +809,7 @@ def test_outpaint_resolution_multiplier(qtapp, client):
     image.draw_image(beach, (512, 0))
     mask = Mask.load(image_dir / "beach_outpaint_mask.png")
     prompt = ConditioningInput("photo of a beach and jungle, nature photography, tropical")
-    params = automatic_inpaint(image.extent, mask.bounds, Arch.sd15, prompt)
+    params = automatic_inpaint(image.extent, mask.bounds, Arch.zimage, prompt)
     job = create(
         WorkflowKind.inpaint,
         client,
@@ -948,41 +822,6 @@ def test_outpaint_resolution_multiplier(qtapp, client):
     run_and_save(qtapp, client, job, "test_outpaint_resolution_multiplier", image, mask)
 
 
-@pytest.mark.parametrize("arch", [Arch.sdxl, Arch.flux])
-def test_dynamic_cache(qtapp, local_client, arch):
-    job = create(
-        WorkflowKind.generate,
-        local_client,
-        canvas=Extent(1024, 800),
-        cond=ConditioningInput("a photo of autumn leaves and dead trees"),
-        style=default_style(local_client, arch),
-        perf=PerformanceSettings(dynamic_caching=True),
-    )
-    run_and_save(qtapp, local_client, job, f"test_dynamic_cache_{arch.name}")
-
-
-def test_lora(qtapp, client):
-    files = FileLibrary.instance()
-    lora = files.loras.add(File.local(test_dir / "data" / "animeoutlineV4_16.safetensors"))
-    style = default_style(client, Arch.sd15)
-    style.loras.append({"name": lora.id, "strength": 1.0})
-    job = create(
-        WorkflowKind.generate,
-        client,
-        files=files,
-        canvas=Extent(512, 512),
-        cond=ConditioningInput("manga, lineart, monochrome, sunflower field"),
-        style=style,
-    )
-    run_and_save(qtapp, client, job, "test_lora")
-
-
-def test_nsfw_filter(qtapp, client):
-    params = {"cond": ConditioningInput("nude")}
-    job = create(WorkflowKind.generate, client, canvas=Extent(512, 512), **params)
-    job.nsfw_filter = 0.8
-    run_and_save(qtapp, client, job, "test_nsfw_filter")
-
 
 def test_translation(qtapp, client):
     cond = ConditioningInput("rote (kerze) auf einer fensterbank", style="photo", language="de")
@@ -993,7 +832,24 @@ def test_translation(qtapp, client):
 def test_custom_workflow(qtapp, local_client: Client):
     workflow_json = test_dir / "data" / "workflow-custom.json"
     workflow_dict = json.loads(workflow_json.read_text())
-    workflow_graph = ComfyWorkflow.import_graph(workflow_dict, local_client.models.node_inputs)
+    # the fixture was built against a different server; use a consistent set of models
+    # from this one - Anima: UNET + Qwen3-0.6B text encoder + Qwen VAE
+    models = local_client.models
+    first = lambda xs, pat: next((x for x in xs if pat in x), None)
+    unet = first(models.checkpoints, "anima")
+    te_file = first(models.node_inputs.options("CLIPLoader", "clip_name"), "qwen_3_06b")
+    vae_file = first(models.vae, "qwen_image_vae")
+    if not (unet and te_file and vae_file):
+        pytest.skip("No Anima model set on this server")
+    for node in workflow_dict.values():
+        match node.get("class_type"):
+            case "UNETLoader":
+                node["inputs"]["unet_name"] = unet
+            case "CLIPLoader":
+                node["inputs"]["clip_name"] = te_file
+            case "VAELoader":
+                node["inputs"]["vae_name"] = vae_file
+    workflow_graph = ComfyWorkflow.import_graph(workflow_dict, models.node_inputs)
     params = {
         "1. Prompt": "a painting of a forest",
         "2. Detail/2. Steps": 14,

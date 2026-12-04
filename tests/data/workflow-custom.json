@@ -38,15 +38,6 @@
       "title": "KSampler"
     }
   },
-  "4": {
-    "inputs": {
-      "ckpt_name": "serenity_v21Safetensors.safetensors"
-    },
-    "class_type": "CheckpointLoaderSimple",
-    "_meta": {
-      "title": "Load Checkpoint"
-    }
-  },
   "6": {
     "inputs": {
       "text": [
@@ -54,8 +45,8 @@
         0
       ],
       "clip": [
-        "4",
-        1
+        "16",
+        0
       ]
     },
     "class_type": "CLIPTextEncode",
@@ -67,8 +58,8 @@
     "inputs": {
       "text": "text, watermark",
       "clip": [
-        "4",
-        1
+        "16",
+        0
       ]
     },
     "class_type": "CLIPTextEncode",
@@ -83,8 +74,8 @@
         0
       ],
       "vae": [
-        "4",
-        2
+        "17",
+        0
       ]
     },
     "class_type": "VAEDecode",
@@ -165,6 +156,35 @@
     "class_type": "ETN_Parameter",
     "_meta": {
       "title": "Parameter"
+    }
+  },
+  "4": {
+    "inputs": {
+      "unet_name": "model.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Diffusion Model"
+    }
+  },
+  "16": {
+    "inputs": {
+      "clip_name": "text_encoder.safetensors",
+      "type": "omnigen2"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Text Encoder"
+    }
+  },
+  "17": {
+    "inputs": {
+      "vae_name": "vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAE"
     }
   }
 }

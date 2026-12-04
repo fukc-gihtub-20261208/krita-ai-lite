@@ -10,7 +10,7 @@ from PyQt6.QtGui import QColor
 from .. import util
 from ..backend import resources
 from ..backend.api import ControlInput
-from ..backend.resources import Arch, ControlMode, ResourceKind, resource_id
+from ..backend.resources import Arch, ControlMode, ResourceKind
 from ..image import BlendMode, Bounds, Extent, Image
 from ..layer import Layer, LayerType
 from ..localization import translate as _
@@ -207,29 +207,11 @@ class ControlLayer(QObject, ObservableProperties):
         if client := root.connection.client_if_connected:
             models = client.models.for_arch(self._model.arch)
 
-            if self.mode.is_ip_adapter and models.arch in [Arch.illu, Arch.illu_v]:
-                resid = resource_id(ResourceKind.clip_vision, Arch.illu, "ip_adapter")
-                has_clip_vision = client.models.resources.get(resid, None) is not None
-                if not has_clip_vision:
-                    search = resources.search_path(
-                        ResourceKind.clip_vision, Arch.illu, "ip_adapter"
-                    )
-                    self.error_text = _("The server is missing the ClipVision model") + f" {search}"
-                    is_supported = False
-
-            if self.mode.is_ip_adapter and models.arch.supports_edit:
-                is_supported = True  # Reference images are merged into the conditioning context
-            elif self.mode.is_ip_adapter and models.ip_adapter.find(self.mode) is None:
-                search_path = resources.search_path(ResourceKind.ip_adapter, models.arch, self.mode)
-                if search_path:
-                    self.error_text = (
-                        _("The server is missing the IP-Adapter model") + f" {self.mode.text}"
-                    )
-                else:
+            if self.mode.is_ip_adapter:
+                if not models.arch.supports_edit:
                     self.error_text = _("Not supported for") + f" {models.arch.value}"
-                if not client.features.ip_adapter:
-                    self.error_text = _("IP-Adapter is not supported by this GPU")
-                is_supported = False
+                    is_supported = False
+                # with edit models, reference images are merged into the conditioning context
             elif self.mode.is_control_net and models.arch.supports_edit:
                 is_supported = self.mode.can_substitute_instruction(models.arch)
                 if not is_supported:
@@ -238,10 +220,9 @@ class ControlLayer(QObject, ObservableProperties):
                 model = models.find_control(self.mode)
                 self.has_range = model == models.control.find(self.mode, True)
                 if model is None:
-                    search_arch = Arch.illu if models.arch is Arch.illu_v else models.arch
                     search_path = (
-                        resources.search_path(ResourceKind.controlnet, search_arch, self.mode)
-                        or resources.search_path(ResourceKind.model_patch, search_arch, self.mode)
+                        resources.search_path(ResourceKind.controlnet, models.arch, self.mode)
+                        or resources.search_path(ResourceKind.model_patch, models.arch, self.mode)
                         or resources.search_path(ResourceKind.lora, models.arch, self.mode)
                     )
                     if search_path:

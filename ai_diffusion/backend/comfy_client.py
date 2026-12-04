@@ -184,7 +184,6 @@ class ComfyClient(Client):
             raise MissingResources(missing)
 
         self._features = ClientFeatures(
-            ip_adapter=True,
             translation=True,
             languages=await _list_languages(self),
             gguf="UnetLoaderGGUF" in nodes,
@@ -205,17 +204,8 @@ class ComfyClient(Client):
         control_models = nodes.options("ControlNetLoader", "control_net_name")
         available_resources.update(_find_control_models(control_models))
 
-        clip_vision_models = nodes.options("CLIPVisionLoader", "clip_name")
-        available_resources.update(_find_clip_vision_model(clip_vision_models))
-
-        ip_adapter_models = nodes.options("IPAdapterModelLoader", "ipadapter_file")
-        available_resources.update(_find_ip_adapters(ip_adapter_models))
-
         model_patches = nodes.options("ModelPatchLoader", "name")
         available_resources.update(_find_model_patches(model_patches))
-
-        style_models = nodes.options("StyleModelLoader", "style_model_name")
-        available_resources.update(_find_style_models(style_models))
 
         models.upscalers = nodes.options("UpscaleModelLoader", "model_name")
         available_resources.update(_find_upscalers(models.upscalers))
@@ -511,27 +501,26 @@ class ComfyClient(Client):
             return {
                 filename: CheckpointInfo(filename, arch, model_format)
                 for filename, arch, is_inpaint, is_refiner in parsed
-                if not (arch is None or (is_inpaint and arch is not Arch.flux) or is_refiner)
+                if not (arch is None or is_inpaint or is_refiner)
             }
 
         if checkpoints:
             models.checkpoints = parse_model_info(checkpoints, FileFormat.checkpoint)
+        elif names := nodes.options("CheckpointLoaderSimple", "ckpt_name"):
+            log.warning(
+                "Could not detect base models for the following checkpoints (update ComfyUI and"
+                f" make sure the model_info API of tooling-nodes is available): {names}"
+            )
+            models.checkpoints = {}
         else:
-            models.checkpoints = {
-                filename: CheckpointInfo.deduce_from_filename(filename)
-                for filename in nodes.options("CheckpointLoaderSimple", "ckpt_name")
-            }
+            models.checkpoints = {}
         if diffusion_models:
             models.checkpoints.update(parse_model_info(diffusion_models, FileFormat.diffusion))
 
         models.vae = nodes.options("VAELoader", "vae_name")
         models.loras = nodes.options("LoraLoader", "lora_name")
 
-        if "UnetLoaderGGUF" in nodes:
-            for name in nodes.options("UnetLoaderGGUF", "unet_name"):
-                if name not in models.checkpoints:
-                    models.checkpoints[name] = CheckpointInfo(name, Arch.flux, FileFormat.diffusion)
-        else:
+        if "UnetLoaderGGUF" not in nodes:
             log.info("GGUF support: node is not installed.")
 
     async def _transfer_result_image(self, id: str):
@@ -596,7 +585,6 @@ class ComfyClient(Client):
             resolution_multiplier=settings.resolution_multiplier,
             max_pixel_count=settings.max_pixel_count,
             tiled_vae=settings.tiled_vae,
-            dynamic_caching=settings.dynamic_caching,
         )
 
     async def upload_loras(self, work: WorkflowInput, local_job_id: str):
@@ -655,8 +643,6 @@ class ComfyClient(Client):
             if models.find(id) is None:
                 missing.append(id)
         has_checkpoint = any(cp.arch is sdver for cp in models.checkpoints.values())
-        if not has_checkpoint and sdver is Arch.illu:  # Illu checkpoints are detected as SDXL
-            has_checkpoint = any(cp.arch is Arch.sdxl for cp in models.checkpoints.values())
         if not has_checkpoint:
             missing.append(ResourceId(ResourceKind.checkpoint, sdver, "model"))
         if len(missing) > 0:
@@ -771,39 +757,12 @@ def _find_control_models(model_list: Sequence[str]):
     }
 
 
-def _find_ip_adapters(model_list: Sequence[str]):
-    kind = ResourceKind.ip_adapter
-    return {
-        resource_id(kind, ver, mode): _find_model(model_list, kind, ver, mode)
-        for mode, ver in product(ControlMode, Arch.list())
-        if mode.is_ip_adapter
-    }
-
-
-def _find_clip_vision_model(model_list: Sequence[str]):
-    clip_vision_sd15 = ResourceId(ResourceKind.clip_vision, Arch.sd15, "ip_adapter")
-    clip_vision_sdxl = ResourceId(ResourceKind.clip_vision, Arch.sdxl, "ip_adapter")
-    clip_vision_flux = ResourceId(ResourceKind.clip_vision, Arch.flux, "redux")
-    clip_vision_illu = ResourceId(ResourceKind.clip_vision, Arch.illu, "ip_adapter")
-    return {
-        clip_vision_sd15.string: find_model(model_list, clip_vision_sd15),
-        clip_vision_sdxl.string: find_model(model_list, clip_vision_sdxl),
-        clip_vision_flux.string: find_model(model_list, clip_vision_flux),
-        clip_vision_illu.string: find_model(model_list, clip_vision_illu),
-    }
-
-
 def _find_model_patches(model_list: Sequence[str]):
     res = [
         ResourceId(ResourceKind.model_patch, Arch.zimage, ControlMode.universal),
         ResourceId(ResourceKind.model_patch, Arch.zimage, ControlMode.blur),
     ]
     return {r.string: _find_model(model_list, r.kind, r.arch, r.identifier) for r in res}
-
-
-def _find_style_models(model_list: Sequence[str]):
-    redux_flux = ResourceId(ResourceKind.ip_adapter, Arch.flux, ControlMode.reference)
-    return {redux_flux.string: find_model(model_list, redux_flux)}
 
 
 def _find_upscalers(model_list: Sequence[str]):
@@ -833,13 +792,8 @@ def _find_vae_models(model_list: Sequence[str]):
 
 def _find_inpaint_models(model_list: Sequence[str]):
     kind = ResourceKind.inpaint
-    ids: list[tuple[Arch, str]] = [
-        (Arch.all, "default"),
-        (Arch.sdxl, "fooocus_head"),
-        (Arch.sdxl, "fooocus_patch"),
-    ]
     return {
-        resource_id(kind, ver, name): _find_model(model_list, kind, ver, name) for ver, name in ids
+        resource_id(kind, Arch.all, "default"): _find_model(model_list, kind, Arch.all, "default")
     }
 
 

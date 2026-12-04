@@ -56,30 +56,11 @@ def icon(name: str):
 def checkpoint_icon(arch: Arch, format: FileFormat | None = None, client: Client | None = None):
     if client:
         if not client.supports_arch(arch):
-            if arch is Arch.sdxl and client.supports_arch(Arch.illu):
-                arch = Arch.illu  # assume SDXL models are Illustrious if SDXL isn't supported
-            else:
-                return icon("warning")
+            return icon("warning")
         if format is FileFormat.diffusion and not client.models.for_arch(arch).has_te_vae:
             return icon("warning")
-    if arch is Arch.sd15:
-        return icon("sd-version-15")
-    elif arch is Arch.sdxl:
-        return icon("sd-version-xl")
-    elif arch is Arch.sd3:
-        return icon("sd-version-3")
-    elif arch is Arch.flux:
-        return icon("sd-version-flux")
-    elif arch is Arch.flux_k:
-        return icon("sd-version-flux-k")
-    elif arch.is_flux2:
+    if arch.is_flux2:
         return icon("sd-version-flux-2")
-    elif arch is Arch.illu:
-        return icon("sd-version-illu")
-    elif arch is Arch.illu_v:
-        return icon("sd-version-illu-v")
-    elif arch is Arch.chroma:
-        return icon("sd-version-chroma")
     elif arch.is_qwen_like or arch is Arch.qwen2:
         return icon("sd-version-qwen")
     elif arch is Arch.zimage:

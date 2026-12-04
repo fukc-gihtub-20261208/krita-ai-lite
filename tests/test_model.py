@@ -42,7 +42,7 @@ async def _wait_for_state(conn: Connection, *exclude: ConnectionState, timeout: 
     raise TimeoutError(f"Connection stuck at {conn.state!r} after {timeout} iterations")
 
 
-def _make_style(checkpoint: str = "test_sd15.safetensors") -> Style:
+def _make_style(checkpoint: str = "test-model.safetensors") -> Style:
     style = Style(Path("test.json"))
     style.checkpoints = [checkpoint]
     return style

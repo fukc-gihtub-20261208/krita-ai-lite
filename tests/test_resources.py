@@ -48,7 +48,6 @@ def test_resource_ids_exist():
     ids = chain(res.required_resource_ids, res.recommended_resource_ids)
     for resource_id in ids:
         if resource_id.arch in (
-            Arch.sd3,
             Arch.qwen,
             Arch.qwen_e,
             Arch.qwen_e_p,

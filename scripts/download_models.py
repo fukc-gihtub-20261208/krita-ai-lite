@@ -51,11 +51,7 @@ def _match_backend(model: ModelResource, backend: ModelRequirements):
 
 
 def list_models(
-    sd15=False,
-    sdxl=False,
-    flux=False,
     flux2=False,
-    illu=False,
     zimage=False,
     upscalers=False,
     checkpoints=None,
@@ -77,17 +73,9 @@ def list_models(
     )
 
     versions = [Arch.all]
-    if sd15 or minimal or all:
-        versions.append(Arch.sd15)
-    if sdxl or recommended or all:
-        versions.append(Arch.sdxl)
-    if flux or all:
-        versions.append(Arch.flux)
-    if flux2 or all:
+    if flux2 or minimal or all:
         versions.append(Arch.flux2_4b)
-    if illu or all:
-        versions.extend((Arch.illu, Arch.illu_v))
-    if zimage or all:
+    if zimage or recommended or all:
         versions.append(Arch.zimage)
 
     models: set[ModelResource] = set()
@@ -97,21 +85,16 @@ def list_models(
     if minimal:
         models.add(default_checkpoints[0])
     if recommended:
-        models.update([m for m in default_checkpoints if m.arch is Arch.sdxl])
+        models.update([m for m in default_checkpoints if m.arch is Arch.zimage])
     if upscalers or recommended or all:
         models.update([m for m in required_models if m.kind is ResourceKind.upscaler])
         models.update(resources.upscale_models)
     if controlnet or recommended or all:
         kinds = [
             ResourceKind.controlnet,
-            ResourceKind.ip_adapter,
-            ResourceKind.clip_vision,
             ResourceKind.model_patch,
         ]
         models.update([m for m in optional_models if m.kind in kinds and m.arch in versions])
-    if flux or all:
-        lora = ResourceKind.lora
-        models.update([m for m in optional_models if m.kind is lora and m.arch is Arch.flux])
     if prefetch or all:
         models.update(resources.prefetch_models)
     if deprecated:
@@ -286,10 +269,6 @@ if __name__ == "__main__":
     parser.add_argument("-m", "--minimal", action="store_true", help="download the minimum viable set of models")
     parser.add_argument("-r", "--recommended", action="store_true", help="download a recommended set of models")
     parser.add_argument("-a", "--all", action="store_true", help="download ALL models")
-    parser.add_argument("--sd15", action="store_true", help="[Workload] everything needed to run SD 1.5 (no checkpoints)")
-    parser.add_argument("--sdxl", action="store_true", help="[Workload] everything needed to run SDXL (no checkpoints)")
-    parser.add_argument("--illu", action="store_true", help="[Workload] everything needed to run Illustrious-SDXL (no checkpoints)")
-    parser.add_argument("--flux", action="store_true", help="[Workload] everything needed to run Flux (no checkpoints)")
     parser.add_argument("--flux2", action="store_true", help="[Workload] everything needed to run Flux 2 (no checkpoints)")
     parser.add_argument("--zimage", action="store_true", help="[Workload] everything needed to run Z-Image (no checkpoints)")
     parser.add_argument("--checkpoints", action="store_true", dest="checkpoints", help="download all checkpoints for selected workloads")
@@ -305,17 +284,8 @@ if __name__ == "__main__":
     # fmt: on
     args = parser.parse_args()
     checkpoints = args.checkpoint_list or []
-    if args.checkpoints and args.sd15:
-        checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.sd15]
-    if args.checkpoints and args.sdxl:
-        checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.sdxl]
-    if args.checkpoints and args.flux:
-        checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.flux]
     if args.checkpoints and args.flux2:
         checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.flux2_4b]
-    if args.checkpoints and args.illu:
-        checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.illu]
-        checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.illu_v]
     if args.checkpoints and args.zimage:
         checkpoints += [m.id.identifier for m in default_checkpoints if m.arch is Arch.zimage]
 
@@ -327,11 +297,7 @@ if __name__ == "__main__":
     elif args.backend == "cuda":
         backend = ModelRequirements.cuda
     models = list_models(
-        sd15=args.sd15,
-        sdxl=args.sdxl,
-        flux=args.flux,
         flux2=args.flux2,
-        illu=args.illu,
         zimage=args.zimage,
         upscalers=args.upscalers,
         checkpoints=checkpoints,

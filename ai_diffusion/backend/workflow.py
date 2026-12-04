@@ -47,7 +47,7 @@ from .comfy_workflow import (
     Input,
     Output,
 )
-from .resolution import ScaledExtent, ScaleMode, TileLayout, get_inpaint_reference
+from .resolution import ScaledExtent, ScaleMode, TileLayout
 from .resources import Arch, ControlMode, ResourceId, ResourceKind, UpscalerName
 
 
@@ -132,27 +132,13 @@ def load_checkpoint_with_lora(w: ComfyWorkflow, checkpoint: CheckpointInput, mod
                 f"Style checkpoint {checkpoint.checkpoint} has an unsupported format {model_info.format.name}"
             )
 
-    if clip is None or arch is Arch.sd3:
+    if clip is None:
         te = models.for_arch(arch).text_encoder
         match arch:
-            case Arch.sd15:
-                clip = w.load_clip(te["clip_l"], "stable_diffusion")
-            case Arch.sdxl | Arch.illu | Arch.illu_v:
-                clip = w.load_dual_clip(te["clip_g"], te["clip_l"], type="sdxl")
-            case Arch.sd3:
-                if te.find("t5"):
-                    clip = w.load_triple_clip(te["clip_l"], te["clip_g"], te["t5"])
-                else:
-                    clip = w.load_dual_clip(te["clip_g"], te["clip_l"], type="sd3")
-            case Arch.flux | Arch.flux_k:
-                clip = w.load_dual_clip(te["clip_l"], te["t5"], type="flux")
             case Arch.flux2_4b:
                 clip = w.load_clip(te["qwen_3_4b"], type="flux2")
             case Arch.flux2_9b:
                 clip = w.load_clip(te["qwen_3_8b"], type="flux2")
-            case Arch.chroma:
-                clip = w.load_clip(te["t5"], type="chroma")
-                clip = w.t5_tokenizer_options(clip, min_padding=1, min_length=0)
             case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p | Arch.qwen_l:
                 clip = w.load_clip(te["qwen"], type="qwen_image")
             case Arch.anima:
@@ -168,35 +154,19 @@ def load_checkpoint_with_lora(w: ComfyWorkflow, checkpoint: CheckpointInput, mod
             case _:
                 raise RuntimeError(f"No text encoder for model architecture {arch.name}")
 
-    if arch.supports_clip_skip and checkpoint.clip_skip != StyleSettings.clip_skip.default:
-        clip = w.clip_set_last_layer(clip, (checkpoint.clip_skip * -1))
-
     if checkpoint.vae and checkpoint.vae != StyleSettings.vae.default:
         vae = w.load_vae(checkpoint.vae)
     if vae is None:
         vae = w.load_vae(models.for_arch(arch).vae)
 
-    support_fbc = arch in [Arch.flux, Arch.sd3] or arch.is_sdxl_like
-    if checkpoint.dynamic_caching and support_fbc:
-        model = w.easy_cache(model, arch)
-
     for lora in checkpoint.loras:
         model, clip = w.load_lora(model, clip, lora.name, lora.strength, lora.strength)
-
-    if arch is Arch.sd3:
-        model = w.model_sampling_sd3(model)
 
     if checkpoint.v_prediction_zsnr:
         model = w.model_sampling_discrete(model, "v_prediction", zsnr=True)
 
-    is_zsnr = checkpoint.v_prediction_zsnr or arch is Arch.illu_v
-    if is_zsnr and checkpoint.rescale_cfg > 0:
+    if checkpoint.v_prediction_zsnr and checkpoint.rescale_cfg > 0:
         model = w.rescale_cfg(model, checkpoint.rescale_cfg)
-
-    if arch.supports_lcm:
-        lcm_lora = models.for_arch(arch).lora.find("lcm")
-        if lcm_lora and any(l.name == lcm_lora for l in checkpoint.loras):
-            model = w.model_sampling_discrete(model, "lcm")
 
     if arch.supports_attention_guidance and checkpoint.self_attention_guidance:
         model = w.apply_self_attention_guidance(model)
@@ -363,8 +333,6 @@ class TextPrompt:
             else:
                 self._output = w.clip_text_encode(clip.model, text)
 
-            if text == "" and clip.arch.is_sdxl_like:
-                self._output = w.conditioning_zero_out(self._output)
             self._clip = clip
         return self._output
 
@@ -506,7 +474,7 @@ def apply_reference_conditioning(
             for extra_image in extra_images:
                 latent = vae_encode(w, vae, extra_image, tiled_vae)
                 prompt = add_ref(prompt, latent)
-        case Arch.flux_k | Arch.qwen_e:
+        case Arch.qwen_e:
             if len(extra_images) > 0:
                 if cond.edit_reference and input_image:
                     extra_images.insert(0, input_image)
@@ -614,14 +582,9 @@ def apply_control(
     patches = models.model_patch
     models = models.control
     control_lora: ControlMode | None = None
-    is_illu = models.arch in [Arch.illu, Arch.illu_v]
 
     for control in (c for c in control_layers if c.mode.is_control_net):
         image = control.image.load(w, shape)
-        if control.mode is ControlMode.inpaint and (models.arch is Arch.sd15 or is_illu):
-            assert control.mask is not None, "Inpaint control requires a mask"
-            image = w.inpaint_preprocessor(image, control.mask.load(w), fill_black=is_illu)
-
         if control.mode.is_lines:  # ControlNet expects white lines on black background
             image = w.invert_image(image)
 
@@ -657,22 +620,11 @@ def apply_control(
                 )
             control_lora = control.mode
             model = w.load_lora_model(model, cn_model, control.strength)
-            if models.arch.is_flux_like:  # flux depth/canny control lora (to be removed?)
-                prompt, __ = w.instruct_pix_to_pix_conditioning(prompt, vae, image)
             continue
         else:
             raise RuntimeError(f"ControlNet model not found for mode {control.mode}")
 
-        if control.mode is ControlMode.inpaint and models.arch is Arch.flux:
-            assert control.mask is not None, "Inpaint control requires a mask"
-            mask = control.mask.load(w)
-            prompt = w.apply_controlnet_inpainting(
-                prompt, controlnet, vae, image, mask, control.strength, control.range
-            )
-        else:
-            prompt = w.apply_controlnet(
-                prompt, controlnet, image, vae, control.strength, control.range
-            )
+        prompt = w.apply_controlnet(prompt, controlnet, image, vae, control.strength, control.range)
 
     positive = apply_style_models(w, prompt.positive, control_layers, models)
 
@@ -682,96 +634,7 @@ def apply_control(
 def apply_style_models(
     w: ComfyWorkflow, cond: Output, control_layers: list[Control], models: ModelDict
 ):
-    if models.arch is Arch.flux:
-        references: Output | None = None
-
-        for control in (c for c in control_layers if c.mode is ControlMode.reference):
-            image = control.image.load(w)
-            references = w.define_reference_image(
-                references, image, control.strength, control.range
-            )
-        if references is not None:
-            clip_vision_model = models.all.resource(ResourceKind.clip_vision, "redux", Arch.flux)
-            clip_vision = w.load_clip_vision(clip_vision_model)
-            redux = w.load_style_model(models.ip_adapter[ControlMode.reference])
-            cond = w.apply_reference_images(cond, clip_vision, redux, references)
-
     return cond
-
-
-def apply_ip_adapter(
-    w: ComfyWorkflow,
-    model: Output,
-    control_layers: list[Control],
-    models: ModelDict,
-    mask: Output | None = None,
-):
-    if not (models.arch is Arch.sd15 or models.arch.is_sdxl_like):
-        return model
-
-    models = models.ip_adapter
-
-    # Create a separate embedding for each face ID (though more than 1 is questionable)
-    face_layers = [c for c in control_layers if c.mode is ControlMode.face]
-    if len(face_layers) > 0:
-        clip_vision = w.load_clip_vision(models.clip_vision)
-        ip_adapter = w.load_ip_adapter(models[ControlMode.face])
-        insight_face = w.load_insight_face()
-        for control in face_layers:
-            model = w.apply_ip_adapter_face(
-                model,
-                ip_adapter,
-                clip_vision,
-                insight_face,
-                control.image.load(w),
-                control.strength,
-                range=control.range,
-                mask=mask,
-            )
-
-    # Encode images with their weights into a batch and apply IP-adapter to the model once
-    def encode_and_apply_ip_adapter(model: Output, control_layers: list[Control], weight_type: str):
-        clip_vision = w.load_clip_vision(models.clip_vision)
-        ip_adapter = w.load_ip_adapter(models[ControlMode.reference])
-        embeds: list[Output] = []
-        range = (0.99, 0.01)
-
-        for control in control_layers:
-            if len(embeds) >= 5:
-                raise RuntimeError(_("Too many control layers of type") + f" '{mode.text}' (max 5)")
-            img = control.image.load(w)
-            embeds.append(w.encode_ip_adapter(img, control.strength, ip_adapter, clip_vision)[0])
-            range = (min(range[0], control.range[0]), max(range[1], control.range[1]))
-
-        combined = w.combine_ip_adapter_embeds(embeds) if len(embeds) > 1 else embeds[0]
-        return w.apply_ip_adapter(
-            model, ip_adapter, clip_vision, combined, 1.0, weight_type, range, mask
-        )
-
-    modes = [
-        (ControlMode.reference, "linear"),
-        (ControlMode.style, "style transfer"),
-        (ControlMode.composition, "composition"),
-    ]
-    # Chain together different IP-adapter weight types.
-    for mode, weight_type in modes:
-        ref_layers = [c for c in control_layers if c.mode is mode]
-        if len(ref_layers) > 0:
-            model = encode_and_apply_ip_adapter(model, ref_layers, weight_type)
-
-    return model
-
-
-def apply_regional_ip_adapter(
-    w: ComfyWorkflow,
-    model: Output,
-    regions: list[Region],
-    shape: Extent | ImageReshape,
-    models: ModelDict,
-):
-    for region in (r for r in regions if r.mask):
-        model = apply_ip_adapter(w, model, region.control, models, region.mask.load(w, shape))
-    return model
 
 
 def scale(
@@ -837,7 +700,6 @@ def scale_refine_and_decode(
         return scale(extent.initial, extent.desired, mode, w, decoded, models)
 
     model, regions = apply_attention_mask(w, model, cond, clip, extent.desired)
-    model = apply_regional_ip_adapter(w, model, cond.regions, extent.desired, models)
 
     if mode is ScaleMode.upscale_small:
         upscaler = models.upscale[UpscalerName.fast_2x]
@@ -881,10 +743,8 @@ def generate(
     models: ModelDict,
 ):
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
-    model = apply_ip_adapter(w, model, cond.control, models)
     model_orig = copy(model)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
-    model = apply_regional_ip_adapter(w, model, cond.regions, extent.initial, models)
     latent = w.empty_latent_image(extent.initial, models.arch, misc.batch_count)
     prompt, _ = encode_prompt(w, cond, clip, vae, regions, None, checkpoint.tiled_vae)
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.initial, vae, models)
@@ -968,19 +828,7 @@ def detect_inpaint(
         case _, _, True:
             result.fill = FillMode.none
 
-    is_ref_mode = mode in [InpaintMode.fill, InpaintMode.expand]
-    result.use_reference = is_ref_mode and cond.positive == ""
-
-    if arch is Arch.sd15:
-        result.use_inpaint_model = strength > 0.5
-        result.use_condition_mask = (
-            mode is InpaintMode.add_object
-            and cond.positive != ""
-            and not any(c.mode.is_structural for c in cond.control)
-        )
-    elif arch.is_sdxl_like:
-        result.use_inpaint_model = strength > 0.8
-    elif arch in (Arch.flux, Arch.zimage, Arch.anima):
+    if arch in (Arch.zimage, Arch.anima):
         result.use_inpaint_model = strength > 0.99
     elif arch.is_edit:
         result.mode = InpaintMode.custom
@@ -990,8 +838,6 @@ def detect_inpaint(
 
 def inpaint_control(image: Output | ImageOutput, mask: Output | ImageOutput, arch: Arch):
     match arch:
-        case Arch.flux:
-            strength, range = 0.9, (0.0, 0.5)
         case Arch.zimage:
             strength, range = 0.5, (0.0, 1.0)
         case _:
@@ -1019,9 +865,6 @@ def inpaint(
     extent = ScaledExtent.from_input(images.extent)  # for initial generation with large context
 
     is_inpaint_model = params.use_inpaint_model and models.find_control(ControlMode.inpaint) is None
-    if is_inpaint_model and models.arch is Arch.flux:
-        checkpoint.dynamic_caching = False  # doesn't seem to work with Flux fill model
-        sampling.cfg_scale = 30  # set Flux guidance to 30 (typical values don't work well)
 
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
     model = w.differential_diffusion(model)
@@ -1043,41 +886,20 @@ def inpaint(
     cond_base = cond.copy()
     model, regions = apply_attention_mask(w, model, cond_base, clip, extent.initial)
 
-    if params.use_reference:
-        reference = get_inpaint_reference(ensure(images.initial_image), initial_bounds) or in_image
-        cond_base.control.append(
-            Control(ControlMode.reference, ImageOutput(reference), None, 0.5, (0.2, 0.8))
-        )
     control_mask = ImageOutput(inpaint_mask, is_mask=True)
     if params.use_inpaint_model and models.find_control(ControlMode.inpaint):
         cond_base.control.append(inpaint_control(in_image, control_mask, models.arch))
-    if params.use_condition_mask and len(cond_base.regions) == 0:
-        base_prompt = TextPrompt(merge_prompt("", cond_base.style_prompt), cond.language)
-        cond_base.regions = [
-            Region(ImageOutput(None), Bounds(0, 0, *extent.initial), base_prompt, []),
-            Region(control_mask, initial_bounds, cond_base.positive, []),
-        ]
     fill_mask = apply_grow(w, in_mask, params)
     fill_mask = scale_to_initial(extent, w, fill_mask, models, is_mask=True)
     in_image = fill_masked(w, in_image, fill_mask, params.fill, models, extent.initial)
 
-    model = apply_ip_adapter(w, model, cond_base.control, models)
-    model = apply_regional_ip_adapter(w, model, cond_base.regions, extent.initial, models)
     prompt, latent = encode_prompt(w, cond_base, clip, vae, regions, in_image, checkpoint.tiled_vae)
     model, prompt = apply_control(
         w, model, prompt, cond_base.all_control, extent.initial, vae, models
     )
 
-    if params.use_inpaint_model and models.arch is Arch.sdxl:
-        prompt, latent_inpaint, latent = w.vae_encode_inpaint_conditioning(
-            vae, in_image, inpaint_mask, prompt
-        )
-        inpaint_patch = w.load_fooocus_inpaint(**models.fooocus_inpaint)
-        inpaint_model = w.apply_fooocus_inpaint(model, inpaint_patch, latent_inpaint)
-    elif is_inpaint_model:
-        prompt, latent_inpaint, latent = w.vae_encode_inpaint_conditioning(
-            vae, in_image, inpaint_mask, prompt
-        )
+    if is_inpaint_model:
+        prompt, _, latent = w.vae_encode_inpaint_conditioning(vae, in_image, inpaint_mask, prompt)
         inpaint_model = model
     else:
         latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
@@ -1113,7 +935,6 @@ def inpaint(
         shape = ImageReshape(upscale_extent.desired, crop=(extent.target, target_bounds))
 
         model, regions = apply_attention_mask(w, model, cond_upscale, clip, shape)
-        model = apply_regional_ip_adapter(w, model, cond_upscale.regions, shape, models)
         prompt_up, _ = encode_prompt(w, cond_upscale, clip, vae, regions)
 
         if params.use_inpaint_model and models.control.find(ControlMode.inpaint) is not None:
@@ -1160,9 +981,7 @@ def refine(
     models: ModelDict,
 ):
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
-    model = apply_ip_adapter(w, model, cond.control, models)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
-    model = apply_regional_ip_adapter(w, model, cond.regions, extent.initial, models)
     in_image = w.load_image(image, alpha=models.arch.supports_alpha)
     in_image = scale_to_initial(extent, w, in_image, models)
     prompt, latent = encode_prompt(w, cond, clip, vae, regions, in_image, checkpoint.tiled_vae)
@@ -1193,10 +1012,8 @@ def refine_region(
 
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
     model = w.differential_diffusion(model)
-    model = apply_ip_adapter(w, model, cond.control, models)
     model_orig = copy(model)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
-    model = apply_regional_ip_adapter(w, model, cond.regions, extent.initial, models)
 
     in_image = w.load_image(ensure(images.initial_image), alpha=models.arch.supports_alpha)
     in_image = scale_to_initial(extent, w, in_image, models)
@@ -1209,16 +1026,9 @@ def refine_region(
     if inpaint.use_inpaint_model and models.control.find(ControlMode.inpaint) is not None:
         cond.control.append(inpaint_control(in_image, initial_mask, models.arch))
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.initial, vae, models)
-    if inpaint.use_inpaint_model and models.arch is Arch.sdxl:
-        prompt, latent_inpaint, latent = w.vae_encode_inpaint_conditioning(
-            vae, in_image, initial_mask, prompt
-        )
-        inpaint_patch = w.load_fooocus_inpaint(**models.fooocus_inpaint)
-        inpaint_model = w.apply_fooocus_inpaint(model, inpaint_patch, latent_inpaint)
-    else:
-        latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
-        latent = w.set_latent_noise_mask(latent, initial_mask)
-        inpaint_model = model
+    latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
+    latent = w.set_latent_noise_mask(latent, initial_mask)
+    inpaint_model = model
 
     latent = w.batch_latent(latent, misc.batch_count)
     sampler_params = _sampler_params(sampling, extent.initial)
@@ -1341,7 +1151,6 @@ def upscale_tiled(
         )
 
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
-    model = apply_ip_adapter(w, model, cond.control, models)
 
     in_image = w.load_image(image)
     if upscale.model:
@@ -1382,7 +1191,6 @@ def upscale_tiled(
         regions = [tiled_region(r, i, bounds) for r in tile_cond.regions]
         tile_cond.regions = [r for r in regions if r is not None]
         tile_model, regions = apply_attention_mask(w, model, tile_cond, clip)
-        tile_model = apply_regional_ip_adapter(w, tile_model, tile_cond.regions, no_reshape, models)
         prompt, latent = encode_prompt(w, tile_cond, clip, vae, regions, tile_image, tiled_vae)
 
         control = [tiled_control(c, i) for c in tile_cond.all_control]
@@ -1653,7 +1461,6 @@ def prepare(
     i.sampling.seed = seed
     i.models = style.get_models(models.checkpoints)
     i.models.loras = unique(i.models.loras + (loras or []), key=lambda l: l.name)
-    i.models.dynamic_caching = perf.dynamic_caching
     i.models.tiled_vae = perf.tiled_vae
     arch = i.models.version = resolve_arch(style, models)
 
@@ -1661,7 +1468,6 @@ def prepare(
     _check_inpaint_model(inpaint, arch, models)
 
     model_set = models.for_arch(arch)
-    has_ip_adapter = model_set.ip_adapter.find(ControlMode.reference) is not None
     i.models.loras += _get_sampling_lora(style, is_live, model_set, models)
     all_control = cond.control + [c for r in cond.regions for c in r.control]
     face_weight = median_or_zero(c.strength for c in all_control if c.mode is ControlMode.face)
@@ -1685,7 +1491,6 @@ def prepare(
             mask.bounds.extent, arch, style, perf, downscale=False
         )
         i.inpaint = InpaintParams.clamped(inpaint)
-        i.inpaint.use_reference = inpaint.use_reference and has_ip_adapter
         i.crop_upscale_extent = upscale_extent.extent.desired
         largest_extent = Extent.largest(i.images.extent.initial, upscale_extent.extent.desired)
         i.batch_count = resolution.compute_batch_size(largest_extent, 512, perf.batch_size)
@@ -1715,8 +1520,6 @@ def prepare(
         target_extent = canvas.extent * upscale_factor
         if style.preferred_resolution > 0:
             tile_size = style.preferred_resolution
-        elif arch is Arch.sd15:
-            tile_size = 800
         else:
             tile_size = 1024
         tile_size = max(tile_size, target_extent.longest_side // 12)  # max 12x12 tiles total
@@ -1732,9 +1535,6 @@ def prepare(
 
     else:
         raise ValueError(f"Workflow {kind.name} not supported by this constructor")
-
-    if arch is Arch.sdxl and i.inpaint and i.inpaint.use_inpaint_model:
-        i.models.dynamic_caching = False  # inpaint model incompatible with dynamic caching
 
     i.batch_count = 1 if is_live else i.batch_count
     i.images.layer_count = layer_count if arch is Arch.qwen_l else 1
@@ -1963,7 +1763,7 @@ def _check_inpaint_model(inpaint: InpaintParams | None, arch: Arch, models: Clie
     if inpaint and inpaint.use_inpaint_model:
         res_id: ResourceId | None = None
         if arch.has_controlnet_inpaint:
-            if arch in (Arch.flux, Arch.zimage):
+            if arch is Arch.zimage:
                 return  # Optional for now
             if models.for_arch(arch).control.find(ControlMode.inpaint) is None:
                 res_id = ResourceId(ResourceKind.controlnet, arch, ControlMode.inpaint)

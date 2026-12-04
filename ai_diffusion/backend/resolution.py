@@ -149,13 +149,8 @@ class CheckpointResolution(NamedTuple):
 
     @staticmethod
     def compute(extent: Extent, arch: Arch, style: Style | None = None, inpaint=False):
-        arch = Arch.sdxl if arch.is_sdxl_like else arch
         if style is None or style.preferred_resolution == 0:
-            res = {
-                Arch.sd15: (512, 768, 512**2, 512 * 768),
-                Arch.sdxl: (640, 1280, 800**2, 1024**2),
-                Arch.sd3: (512, 1536, 512**2, 1536**2),
-            }
+            res = {}
             default = (256, 2048, 512**2, 2048**2)
             if inpaint:
                 # Inpaint models for Flux/Z-Image only work reliably around 1MP
@@ -256,27 +251,6 @@ def prepare_control(image: Image, settings: PerformanceSettings):
     if input != desired:
         image = Image.scale(image, desired)
     return ImageInput(ExtentInput(desired, desired, desired, input), image)
-
-
-def get_inpaint_reference(image: Image, area: Bounds):
-    extent = image.extent
-    area = Bounds.pad(area, 0, multiple=8)
-    area = Bounds.clamp(area, extent)
-    # Check for outpaint scenario where mask covers the entire left/top/bottom/right side
-    # of the image. Crop away the masked area in that case.
-    if area.height >= extent.height and extent.width - area.width > 224:
-        offset = 0
-        if area.x == 0:
-            offset = area.width
-        if area.x == 0 or area.x + area.width == extent.width:
-            return Image.crop(image, Bounds(offset, 0, extent.width - area.width, extent.height))
-    if area.width >= extent.width and extent.height - area.height > 224:
-        offset = 0
-        if area.y == 0:
-            offset = area.height
-        if area.y == 0 or area.y + area.height == extent.height:
-            return Image.crop(image, Bounds(0, offset, extent.width, extent.height - area.height))
-    return None
 
 
 class TileLayout:

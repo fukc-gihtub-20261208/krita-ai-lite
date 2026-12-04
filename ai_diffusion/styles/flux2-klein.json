@@ -13,7 +13,6 @@
     "style_prompt": "",
     "negative_prompt": "",
     "vae": "Checkpoint Default",
-    "clip_skip": 0,
     "v_prediction_zsnr": false,
     "self_attention_guidance": false,
     "preferred_resolution": 0,

@@ -106,7 +106,6 @@ class PerformanceSettings:
     batch_size: int = 4
     resolution_multiplier: float = 1.0
     max_pixel_count: int = 6
-    dynamic_caching: bool = False
     tiled_vae: bool = False
 
 
@@ -315,9 +314,9 @@ class Settings(QObject):
         "Recent Styles",
         [
             "built-in/edit-flux2.json",
-            "built-in/anime-illustrious.json",
             "built-in/cinematic-photo-zimage.json",
-            "built-in/digital-artwork-xl.json",
+            "built-in/qwen-edit.json",
+            "built-in/qwen.json",
         ],
     )
 
@@ -377,13 +376,6 @@ class Settings(QObject):
         _("Maximum Pixel Count"),
         6,
         _("Maximum resolution to generate images at, in megapixels (FullHD ~ 2MP, 4k ~ 8MP)."),
-    )
-
-    dynamic_caching: bool
-    _dynamic_caching = Setting(
-        _("Dynamic Caching"),
-        False,
-        _("Re-use outputs of previous steps (First Block Cache) to speed up generation."),
     )
 
     tiled_vae: bool

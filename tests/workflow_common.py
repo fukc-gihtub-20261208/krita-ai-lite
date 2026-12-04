@@ -49,7 +49,7 @@ default_seed = 1234
 default_perf = PerformanceSettings(batch_size=1)
 
 
-def default_style(client: Client, arch=Arch.sd15):
+def default_style(client: Client, arch=Arch.zimage):
     version_checkpoints = [
         name for name, cp in client.models.checkpoints.items() if cp.arch is arch
     ]
@@ -57,11 +57,7 @@ def default_style(client: Client, arch=Arch.sd15):
 
     style = Style(Path("default.json"))
     style.checkpoints = [checkpoint] + version_checkpoints
-    if not arch.is_sdxl_like:
-        style.style_prompt = ""
-    if arch.is_flux_like:
-        style.sampler = "Flux - Euler simple"
-        style.cfg_scale = 3.5
+    style.style_prompt = ""
     if arch is Arch.zimage:
         style.sampler = "Flux - Euler simple"
         style.cfg_scale = 1.0
@@ -70,6 +66,10 @@ def default_style(client: Client, arch=Arch.sd15):
         style.sampler = "Flux 2 - Euler"
         style.cfg_scale = 1.0
         style.sampler_steps = 5
+    if arch is Arch.qwen_e_p:
+        style.sampler = "Euler beta"
+        style.cfg_scale = 2.5
+        style.sampler_steps = 20
     if arch is Arch.anima:
         style.sampler = "Flux - Euler simple"
         style.cfg_scale = 3.5
@@ -85,7 +85,7 @@ def create(kind: WorkflowKind, client: Client, **kwargs):
     kwargs.setdefault("files", files)
 
     prompt = workflow.prepare_prompts(
-        kwargs["cond"], kwargs["style"], kwargs["seed"], Arch.sd15, kwargs["files"]
+        kwargs["cond"], kwargs["style"], kwargs["seed"], Arch.zimage, kwargs["files"]
     )
     kwargs["cond"] = prompt.conditioning
     return workflow.prepare(kind, models=client.models, loras=prompt.loras, **kwargs)

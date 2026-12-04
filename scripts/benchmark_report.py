@@ -28,10 +28,10 @@ names = [
 ]
 
 suffixes = [
-    "_sdxl_noprompt_4213_local.png",
-    "_sdxl_noprompt_897281_local.png",
-    "_sdxl_prompt_4213_local.png",
-    "_sdxl_prompt_897281_local.png",
+    "_zimage_noprompt_4213_local.png",
+    "_zimage_noprompt_897281_local.png",
+    "_zimage_prompt_4213_local.png",
+    "_zimage_prompt_897281_local.png",
 ]
 
 

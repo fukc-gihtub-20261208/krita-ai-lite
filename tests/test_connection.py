@@ -81,7 +81,7 @@ async def test_connect_missing_resources():
     """Connection.connect with MissingResources ends up in error state."""
     conn = Connection()
     client = MockClient()
-    missing = MissingResources({Arch.sd15: []})
+    missing = MissingResources({Arch.zimage: []})
     client.connect_error = missing
 
     states: list[ConnectionState] = []

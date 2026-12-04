@@ -675,14 +675,6 @@ class StylePresets(SettingsTab):
         )
         self._vae = add("vae", ComboBoxSetting(StyleSettings.vae, parent=self))
 
-        self._clip_skip = self._style_widgets["clip_skip"] = SpinBoxSetting(
-            StyleSettings.clip_skip, self, 0, 12
-        )
-        self._clip_skip.value_changed.connect(self.write)
-        self._layout.addWidget(self._clip_skip)
-        self._clip_skip_check = self._clip_skip.add_checkbox(_("Override"))
-        self._clip_skip_check.toggled.connect(self._toggle_clip_skip)
-
         self._resolution_spin = self._style_widgets["preferred_resolution"] = SpinBoxSetting(
             StyleSettings.preferred_resolution, self, 0, 2048, step=8
         )
@@ -703,7 +695,6 @@ class StylePresets(SettingsTab):
         self._checkpoint_advanced_widgets = [
             self._arch_select,
             self._vae,
-            self._clip_skip,
             self._resolution_spin,
             self._zsnr,
             self._sag,
@@ -865,17 +856,9 @@ class StylePresets(SettingsTab):
 
     def _toggle_preferred_resolution(self, checked: bool):
         if checked and self._resolution_spin.value == 0:
-            sd_ver = resolve_arch(self.current_style, root.connection.client_if_connected)
-            self._resolution_spin.value = 640 if sd_ver is Arch.sd15 else 1024
+            self._resolution_spin.value = 1024
         elif not checked and self._resolution_spin.value > 0:
             self._resolution_spin.value = 0
-
-    def _toggle_clip_skip(self, checked: bool):
-        if checked and self._clip_skip.value == 0:
-            arch = resolve_arch(self.current_style, root.connection.client_if_connected)
-            self._clip_skip.value = 1 if arch is Arch.sd15 else 2
-        elif not checked and self._clip_skip.value > 0:
-            self._clip_skip.value = 0
 
     def _toggle_checkpoint_advanced(self, checked: bool):
         for widget in self._checkpoint_advanced_widgets:
@@ -897,11 +880,7 @@ class StylePresets(SettingsTab):
 
     def _enable_checkpoint_advanced(self):
         arch = resolve_arch(self.current_style, root.connection.client_if_connected)
-        if arch.is_sdxl_like:
-            valid_archs = (Arch.auto, Arch.sdxl, Arch.illu, Arch.illu_v)
-        elif arch.is_flux_like:
-            valid_archs = (Arch.auto, Arch.flux, Arch.flux_k)
-        elif arch.is_qwen_like:
+        if arch.is_qwen_like:
             valid_archs = (Arch.auto, Arch.qwen, Arch.qwen_e, Arch.qwen_e_p, Arch.qwen_l)
         elif arch.is_flux2:
             valid_archs = (Arch.auto, Arch.flux2_4b, Arch.flux2_9b)
@@ -911,8 +890,6 @@ class StylePresets(SettingsTab):
             self._arch_select.set_items([(e.value, e.name) for e in valid_archs])
             if self.current_style.architecture in valid_archs:
                 self._arch_select.value = self.current_style.architecture
-        self._clip_skip_check.setEnabled(arch.supports_clip_skip)
-        self._clip_skip.enabled = arch.supports_clip_skip and self.current_style.clip_skip > 0
         self._zsnr.enabled = arch.supports_attention_guidance
         self._sag.enabled = arch.supports_attention_guidance
 
