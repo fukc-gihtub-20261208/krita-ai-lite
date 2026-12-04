@@ -32,11 +32,12 @@ from ai_diffusion.settings import PerformanceSettings
 from ai_diffusion.style import Arch, Style
 from ai_diffusion.util import ensure
 
-from .config import image_dir, reference_dir, result_dir, test_dir
+from .config import default_checkpoint, image_dir, reference_dir, result_dir, test_dir
 from .workflow_common import client as client  # noqa: PLC0414
 from .workflow_common import (
     create,
     default_perf,
+    default_seed,
     default_style,
     dump_workflow,
     receive_images,
@@ -254,6 +255,102 @@ def test_flux3_klein_references():
     node = next(n["inputs"] for n in w.root.values() if n["class_type"] == "ReferenceMultiLatent")
     assert node["images.image0"] == [str(image.node), image.output]  # canvas = ref 0
     assert node["images.image1"] == [str(ref_image.node), ref_image.output]  # layer = ref 1
+
+
+def _fibo2_node(w: ComfyWorkflow, type: str):
+    nodes = [n for n in w.root.values() if n["class_type"] == type]
+    assert len(nodes) == 1, f"Expected exactly one {type} node, found {len(nodes)}"
+    return nodes[0]
+
+
+def _fibo2_models(checkpoint: str):
+    models = ClientModels()
+    models.checkpoints = {checkpoint: CheckpointInfo(checkpoint, Arch.fibo2, FileFormat.diffusion)}
+    models.resources = {
+        resource_id(ResourceKind.text_encoder, Arch.all, "qwen_3vl_4b"): (
+            "qwen3vl_4b_int8_convrot.safetensors"
+        ),
+        resource_id(ResourceKind.vae, Arch.fibo2, "default"): "flux2-vae.safetensors",
+    }
+    return models
+
+
+def _create_fibo2_workflow(
+    kind: WorkflowKind,
+    cfg: float = 1.0,
+    steps: int = 4,
+    canvas: Image | Extent | None = None,
+    cond: ConditioningInput | None = None,
+    edit_reference: bool = False,
+):
+    files = FileLibrary(FileCollection(), FileCollection())
+    checkpoint = default_checkpoint[Arch.fibo2]
+    models = _fibo2_models(checkpoint)
+    style = Style(Path("default.json"))
+    style.checkpoints = [checkpoint]
+    style.sampler = "Fibo 2 - Euler Simple"
+    style.sampler_steps = steps
+    style.cfg_scale = cfg
+    cond = cond or ConditioningInput("restore the photo")
+    cond.edit_reference = edit_reference
+    prepared = workflow.prepare_prompts(cond, style, default_seed, Arch.fibo2, files=files)
+    i = workflow.prepare(
+        kind,
+        canvas if canvas is not None else Extent(1024, 1024),
+        prepared.conditioning,
+        style,
+        default_seed,
+        models,
+        files,
+        default_perf,
+        loras=prepared.loras,
+    )
+    return workflow.create(i, models)
+
+
+def test_fibo2_workflow():
+    w = _create_fibo2_workflow(WorkflowKind.generate)
+    assert _fibo2_node(w, "UNETLoader")["inputs"]["unet_name"] == default_checkpoint[Arch.fibo2]
+    assert (
+        _fibo2_node(w, "CLIPLoader")["inputs"]["clip_name"] == "qwen3vl_4b_int8_convrot.safetensors"
+    )
+    assert _fibo2_node(w, "CLIPLoader")["inputs"]["type"] == "fibo2"
+    assert _fibo2_node(w, "VAELoader")["inputs"]["vae_name"] == "flux2-vae.safetensors"
+    assert _fibo2_node(w, "EmptyFlux2LatentImage")["inputs"]["width"] == 1024
+
+    te = _fibo2_node(w, "TextEncodeFibo2")["inputs"]
+    assert te["prompt"].startswith("restore the photo")
+    assert te["negative_prompt"] == ""
+    assert te["width"] == 1024 and te["height"] == 1024
+    assert "images" not in te and "images.image_1" not in te  # plain t2i has no references
+
+    assert _fibo2_node(w, "BasicGuider") is not None
+    assert _fibo2_node(w, "KSamplerSelect")["inputs"]["sampler_name"] == "euler"
+    assert _fibo2_node(w, "BasicScheduler")["inputs"]["scheduler"] == "simple"
+    forbidden = ("ReferenceLatent", "FluxGuidance", "ModelSampling", "CFGGuider")
+    assert not any(n["class_type"].startswith(forbidden) for n in w.root.values())
+
+
+def test_fibo2_edit_workflow():
+    w = _create_fibo2_workflow(
+        WorkflowKind.refine,
+        canvas=Image.create(Extent(1024, 1024)),
+        edit_reference=True,
+    )
+    te = _fibo2_node(w, "TextEncodeFibo2")["inputs"]
+    assert isinstance(te["images.image_1"], list), "canvas image must feed image_1"
+    assert isinstance(te["vae"], list), "vae is required to make reference latents"
+    assert "images.image_2" not in te
+    assert te["width"] == 1024 and te["height"] == 1024
+    # edit references travel inside the conditioning from the text encoder node
+    forbidden = ("ReferenceLatent", "FluxGuidance", "ModelSampling")
+    assert not any(n["class_type"].startswith(forbidden) for n in w.root.values())
+
+
+def test_fibo2_dev_workflow():
+    w = _create_fibo2_workflow(WorkflowKind.generate, cfg=5.0, steps=50)
+    assert _fibo2_node(w, "CFGGuider")["inputs"]["cfg"] == pytest.approx(5.0)
+    assert _fibo2_node(w, "BasicScheduler")["inputs"]["steps"] == 50
 
 
 def test_qwen21_turbo_sampling():
@@ -906,7 +1003,7 @@ def test_refine_live(qtapp, client):
     run_and_save(qtapp, client, job, "test_refine_live")
 
 
-@pytest.mark.parametrize("arch", [Arch.flux2_4b, Arch.qwen_e_p, Arch.flux3])
+@pytest.mark.parametrize("arch", [Arch.flux2_4b, Arch.qwen_e_p, Arch.flux3, Arch.fibo2])
 def test_edit(qtapp, client, arch):
     image = Image.load(image_dir / "flowers.webp")
     style = default_style(client, arch)

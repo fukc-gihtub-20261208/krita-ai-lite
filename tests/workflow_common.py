@@ -86,6 +86,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "Flux 3 - Euler Simple"
         style.cfg_scale = 1.0
         style.sampler_steps = 16
+    if arch is Arch.fibo2:
+        style.sampler = "Fibo 2 - Euler Simple"
+        style.cfg_scale = 1.0
+        style.sampler_steps = 4
     return style
 
 

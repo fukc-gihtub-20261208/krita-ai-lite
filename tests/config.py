@@ -15,6 +15,7 @@ default_checkpoint = {
     Arch.flux2_9b: "flux-2-klein-9b.safetensors",
     Arch.flux3: "flux3-image-klein-int8-convrot.safetensors",
     Arch.qwen_e_p: "qwen_image_edit_2511_fp8mixed.safetensors",
+    Arch.fibo2: "fibo2_edit_turbo_int8_convrot.safetensors",
     Arch.moss: "moss_image_sft_int8_convrot.safetensors",
     Arch.qwen2: "qwen_image_2.1_turbo_int8_convrot.safetensors",
     Arch.zimage: "z_image_turbo_fp8_e4m3fn.safetensors",
