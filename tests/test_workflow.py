@@ -480,6 +480,12 @@ def test_joyai_checkpoint_detection():
     assert Arch.from_string("qwen-image") is not Arch.joyai
 
 
+def test_minimax_h3_checkpoint_detection():
+    assert Arch.from_string("minimax-h3-image") is Arch.minimax_h3
+    assert Arch.from_string("minimax_h3_image") is Arch.minimax_h3
+    assert Arch.from_string("qwen-image") is not Arch.minimax_h3
+
+
 def test_text_encoder_search_path_ambiguity():
     # a joyimage-tuned file must not satisfy the generic qwen_3vl_8b id,
     # and must not miss its own, whichever order the server reports them in
@@ -615,6 +621,106 @@ def test_flux2_dev_turbo_job():
     assert sampling.scheduler == "flux2"
     assert sampling.total_steps == 8
     assert abs(sampling.cfg_scale - 4.0) < 1e-9
+
+
+def _minimax_models():
+    models = ClientModels()
+    models.checkpoints = {
+        "MMH3": CheckpointInfo(
+            "minimax_h3_image_pruned_int8_convrot.safetensors",
+            Arch.minimax_h3,
+            FileFormat.diffusion,
+        )
+    }
+    models.resources[resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_32b_minimax")] = (
+        "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    )
+    models.resources[resource_id(ResourceKind.vae, Arch.minimax_h3, "default")] = (
+        "minimax_h3_image_vae_fp16.safetensors"
+    )
+    return models
+
+
+def _minimax_graph():
+    w = ComfyWorkflow()
+    models = _minimax_models()
+    model, clip, vae = workflow.load_checkpoint_with_lora(
+        w, CheckpointInput("MMH3", Arch.minimax_h3), models
+    )
+    return w, model, clip, vae
+
+
+def test_minimax_h3_t2i_workflow():
+    w, model, clip, vae = _minimax_graph()
+    cond = workflow.Conditioning(workflow.TextPrompt("a ship at sea", ""), None)
+    prompt, latent = workflow.encode_prompt(w, cond, clip, vae, None, width=1024, height=1024)
+    assert latent is not None  # the conditioning node provides the zeroed latent
+    w.sampler_custom_advanced(
+        model,
+        prompt,
+        latent,
+        Arch.minimax_h3,
+        sampler="euler",
+        scheduler="simple",
+        steps=6,
+        cfg=1.0,
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    loaders = {n["class_type"]: n["inputs"] for n in w.root.values()}
+    assert loaders["UNETLoader"]["unet_name"] == "minimax_h3_image_pruned_int8_convrot.safetensors"
+    assert loaders["CLIPLoader"]["type"] == "minimax"
+    assert loaders["CLIPLoader"]["clip_name"] == "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    assert loaders["VAELoader"]["vae_name"] == "minimax_h3_image_vae_fp16.safetensors"
+
+    te = loaders["MiniMaxH3ImageConditioning"]
+    assert te["clip"] == [node_id("CLIPLoader"), 0]
+    assert te["vae"] == [node_id("VAELoader"), 0]
+    assert te["prompt"] == "a ship at sea"
+    assert te["width"] == 1024 and te["height"] == 1024
+    assert not any(k.startswith("images.") for k in te)
+
+    # sample from the node's latent, cfg-free as in the template
+    assert [str(latent.node), latent.output] == [node_id("MiniMaxH3ImageConditioning"), 1]
+    assert loaders["BasicGuider"]["conditioning"] == [node_id("MiniMaxH3ImageConditioning"), 0]
+    assert "CFGGuider" not in loaders
+
+
+def test_minimax_h3_edit_workflow():
+    w, model, clip, vae = _minimax_graph()
+    image = w.empty_image(Extent(64, 64), 0)
+    cond = workflow.Conditioning(
+        workflow.TextPrompt("replace the taxi with an ice-cream truck", ""),
+        None,
+        edit_reference=True,
+    )
+    prompt, latent = workflow.encode_prompt(w, cond, clip, vae, None, image, width=64, height=64)
+    assert latent is not None  # the conditioning node provides the zeroed latent
+    w.sampler_custom_advanced(
+        model,
+        prompt,
+        latent,
+        Arch.minimax_h3,
+        sampler="euler",
+        scheduler="simple",
+        steps=6,
+        cfg=1.0,
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    te = {n["class_type"]: n["inputs"] for n in w.root.values()}["MiniMaxH3ImageConditioning"]
+    # references are 1-based; image_1 is the picture to edit
+    assert te["images.image_1"] == [str(image.node), image.output]
+    assert not any(k == "images.image_0" or k == "images.image_2" for k in te)
+    assert [str(latent.node), latent.output] == [node_id("MiniMaxH3ImageConditioning"), 1]
+
+    # zeroed-out positive stands in for the unused negative
+    zero = next(n for n in w.root.values() if n["class_type"] == "ConditioningZeroOut")
+    assert zero["inputs"]["conditioning"] == [node_id("MiniMaxH3ImageConditioning"), 0]
 
 
 def _joyai_models():
@@ -1084,6 +1190,22 @@ def test_generate_flux2_dev(qtapp, client):
     assert result.extent == extent
 
 
+def test_generate_minimax_h3(qtapp, client):
+    extent = Extent(1024, 1024)
+    # MiniMax H3 Image is tuned for natural-language captions (its recipe ships a
+    # prompt upsampler); single-word prompts like "ship" produce off-prompt results
+    prompt = ConditioningInput("a large cargo ship on the open sea at dusk, photograph")
+    job = create(
+        WorkflowKind.generate,
+        client,
+        canvas=extent,
+        cond=prompt,
+        style=default_style(client, Arch.minimax_h3),
+    )
+    result = run_and_save(qtapp, client, job, "test_generate_minimax_h3")
+    assert result.extent == extent
+
+
 def test_inpaint(qtapp, client):
     image = Image.load(image_dir / "beach_768x512.webp")
     mask = Mask.rectangle(Bounds(40, 40, 320, 200), Bounds(0, 80, 400, 280))
@@ -1509,6 +1631,7 @@ def test_refine_live(qtapp, client):
         Arch.moss,
         Arch.flux2_dev,
         Arch.joyai,
+        Arch.minimax_h3,
     ],
 )
 def test_edit(qtapp, client, arch):

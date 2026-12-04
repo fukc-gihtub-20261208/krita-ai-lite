@@ -62,6 +62,7 @@ def test_resource_ids_exist():
             Arch.fibo2,
             Arch.moss,
             Arch.joyai,
+            Arch.minimax_h3,
         ):
             continue  # no model downloads yet
         model = res.find_resource(resource_id)

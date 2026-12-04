@@ -177,6 +177,8 @@ def load_checkpoint_with_lora(
                 clip = w.load_clip(te["qwen_35_9b"], type="moss_image")
             case Arch.joyai:
                 clip = w.load_clip(te["qwen3vl_8b_joyimage"], type="joyimage")
+            case Arch.minimax_h3:
+                clip = w.load_clip(te["qwen3vl_32b_minimax"], type="minimax")
             case _:
                 raise RuntimeError(f"No text encoder for model architecture {arch.name}")
 
@@ -576,6 +578,15 @@ def encode_prompt(
                 clip.model, vae, ref_images, positive, negative, width, height
             )
             return prompt, None  # note: latent returned by this node is always empty
+        elif arch is Arch.minimax_h3:
+            # core MiniMax H3 conditioning: one node encodes prompt and reference
+            # images and produces the zeroed target-size latent; there is no
+            # separate negative, the recipe samples cfg-free with a zeroed-out one
+            positive = cond.positive.prepare(w, cond.style_prompt)
+            prompt, latent = w.minimax_h3_image_conditioning(
+                clip.model, vae, ref_images, positive, width, height
+            )
+            return prompt, latent
         elif arch is Arch.joyai and ref_images:
             # core JoyAI edit conditioning: the input image enters the Qwen3VL
             # text encoder directly; there is no separate latent-level reference path
@@ -812,7 +823,8 @@ def scale_refine_and_decode(
         width=extent.desired.width,
         height=extent.desired.height,
     )
-    new_latent = new_latent or vae_encode(w, vae, upscale, tiled_vae)
+    # anchor the refinement on the encoded upscale, not on a model's prepared latent
+    new_latent = vae_encode(w, vae, upscale, tiled_vae)
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.desired, vae, models)
     result = w.sampler_custom_advanced(model, prompt, new_latent, arch, **params)
     return vae_decode(w, vae, result, tiled_vae)
@@ -843,8 +855,7 @@ def generate(
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
     model_orig = copy(model)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
-    latent = w.empty_latent_image(extent.initial, models.arch, misc.batch_count)
-    prompt, _ = encode_prompt(
+    prompt, latent = encode_prompt(
         w,
         cond,
         clip,
@@ -854,6 +865,12 @@ def generate(
         checkpoint.tiled_vae,
         width=extent.initial.width,
         height=extent.initial.height,
+    )
+    # some models (MiniMax H3) return a prepared latent sized for the request
+    latent = (
+        w.batch_latent(latent, misc.batch_count)
+        if latent is not None
+        else w.empty_latent_image(extent.initial, models.arch, misc.batch_count)
     )
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.initial, vae, models)
     sample_params = _sampler_params(sampling, extent.initial)
@@ -1020,7 +1037,7 @@ def inpaint(
         prompt, _, latent = w.vae_encode_inpaint_conditioning(vae, in_image, inpaint_mask, prompt)
         inpaint_model = model
     else:
-        latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
+        latent = vae_encode(w, vae, in_image, checkpoint.tiled_vae)
         latent = w.set_latent_noise_mask(latent, inpaint_mask)
         inpaint_model = model
 
@@ -1172,7 +1189,7 @@ def refine_region(
     if inpaint.use_inpaint_model and models.control.find(ControlMode.inpaint) is not None:
         cond.control.append(inpaint_control(in_image, initial_mask, models.arch))
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.initial, vae, models)
-    latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
+    latent = vae_encode(w, vae, in_image, checkpoint.tiled_vae)
     latent = w.set_latent_noise_mask(latent, initial_mask)
     inpaint_model = model
 
@@ -1352,7 +1369,7 @@ def upscale_tiled(
         control = [tiled_control(c, i) for c in tile_cond.all_control]
         tile_model, prompt = apply_control(w, tile_model, prompt, control, no_reshape, vae, models)
 
-        latent = latent or vae_encode(w, vae, tile_image, tiled_vae)
+        latent = vae_encode(w, vae, tile_image, tiled_vae)
         latent = w.set_latent_noise_mask(latent, tile_mask)
         sampler_params = _sampler_params(sampling, bounds.extent)
         sampler = w.sampler_custom_advanced(

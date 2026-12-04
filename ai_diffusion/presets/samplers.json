@@ -140,5 +140,12 @@
         "steps": 40,
         "minimum_steps": 4,
         "cfg": 4.0
+    },
+    "MiniMax H3 - Euler": {
+        "sampler": "euler",
+        "scheduler": "simple",
+        "steps": 6,
+        "minimum_steps": 2,
+        "cfg": 1.0
     }
 }

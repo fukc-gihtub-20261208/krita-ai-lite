@@ -102,6 +102,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "JoyAI - Euler"
         style.cfg_scale = 4.0
         style.sampler_steps = 40
+    if arch is Arch.minimax_h3:
+        style.sampler = "MiniMax H3 - Euler"
+        style.cfg_scale = 1.0
+        style.sampler_steps = 6
     return style
 
 

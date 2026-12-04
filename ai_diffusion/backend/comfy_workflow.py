@@ -753,6 +753,31 @@ class ComfyWorkflow:
 
         return ConditioningOutput(encode(positive), encode(negative))
 
+    def minimax_h3_image_conditioning(
+        self,
+        clip: Output,
+        vae: Output,
+        images: list[Output],
+        prompt: str | Output,
+        width: int,
+        height: int,
+    ):
+        # the node's autogrow prefix is "image_" and slots are 1-based: image_1 is
+        # the picture to edit, following ones additional references (<Picture N>)
+        assert len(images) <= 10, "MiniMax H3 Image supports at most 10 reference images"
+        args: dict[str, Any] = {
+            "clip": clip,
+            "vae": vae,
+            "prompt": prompt,
+            "width": width,
+            "height": height,
+        }
+        for i, image in enumerate(images):
+            args[f"images.image_{i + 1}"] = image
+        positive, latent = self.add("MiniMaxH3ImageConditioning", output_count=2, **args)
+        # no negative prompt: the recipe uses the zeroed-out positive and samples at cfg 1
+        return ConditioningOutput(positive, self.conditioning_zero_out(positive)), latent
+
     def text_encode_moss_edit(
         self,
         clip: Output,

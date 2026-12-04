@@ -83,6 +83,7 @@ class Arch(Enum):
     fibo2 = "Fibo 2.0"
     moss = "Moss"
     joyai = "JoyAI Image Edit"
+    minimax_h3 = "MiniMax H3 Image"
 
     auto = "Automatic"
     all = "All"
@@ -125,6 +126,8 @@ class Arch(Enum):
             return Arch.moss
         if string == "joyimage":
             return Arch.joyai
+        if string in {"minimax-h3-image", "minimax_h3_image"}:
+            return Arch.minimax_h3
         return None
 
     @staticmethod
@@ -170,6 +173,7 @@ class Arch(Enum):
             or self is Arch.qwen2
             or self is Arch.fibo2
             or self is Arch.boogu
+            or self is Arch.minimax_h3
         )
 
     @property
@@ -209,6 +213,8 @@ class Arch(Enum):
                 return ["qwen_35_9b"]
             case Arch.joyai:
                 return ["qwen3vl_8b_joyimage"]
+            case Arch.minimax_h3:
+                return ["qwen3vl_32b_minimax"]
             case _:
                 raise ValueError(f"Unsupported architecture: {self}")
 
@@ -232,6 +238,7 @@ class Arch(Enum):
             Arch.fibo2,
             Arch.moss,
             Arch.joyai,
+            Arch.minimax_h3,
         ]
 
 
@@ -615,6 +622,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen_35_9b"): ["qwen35_9b", "qwen3.5_9b", "qwen3.5-9b", "qwen35-9b"],
     resource_id(ResourceKind.text_encoder, Arch.all, "mistral_3_small"): ["mistral_3_small", "mistral3_small", "mistral-3"],
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_8b_joyimage"): ["qwen3vl_8b_joyimage", "joyimage"],
+    resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_32b_minimax"): ["qwen3vl_32b_minimax"],
     resource_id(ResourceKind.vae, Arch.flux2_4b, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_9b, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_dev, "default"): ["full_encoder_small_decoder", "flux2"],
@@ -632,6 +640,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.vae, Arch.fibo2, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.moss, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.joyai, "default"): ["wan_2.1", "wan2.1", "wan2-1"],
+    resource_id(ResourceKind.vae, Arch.minimax_h3, "default"): ["minimax_h3_image_vae", "minimax_h3"],
 }
 # fmt: on
 
@@ -671,6 +680,8 @@ required_resource_ids = {
     ResourceId(ResourceKind.vae, Arch.moss, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.joyai, "qwen3vl_8b_joyimage"),
     ResourceId(ResourceKind.vae, Arch.joyai, "default"),
+    ResourceId(ResourceKind.text_encoder, Arch.minimax_h3, "qwen3vl_32b_minimax"),
+    ResourceId(ResourceKind.vae, Arch.minimax_h3, "default"),
 }
 
 recommended_resource_ids = [
