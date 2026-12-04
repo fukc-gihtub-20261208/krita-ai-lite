@@ -6,7 +6,7 @@ it has no managed server installer, no model downloads, no online service, and n
 
 ## Requirements
 
-- Krita 5.1 or newer (the plugin runs inside Krita's embedded Python)
+- Krita 6 (the plugin runs inside Krita's embedded Python)
 - A running ComfyUI instance, local or on the network, with these custom nodes:
   - [ControlNet Preprocessors](https://github.com/Fannovel16/comfyui_controlnet_aux)
   - [IP-Adapter](https://github.com/cubiq/ComfyUI_IPAdapter_plus)
