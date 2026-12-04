@@ -236,6 +236,7 @@ changes in their own commit.
 | Third-party import in plugin code | passes dev tests, crashes inside Krita | runtime deps: stdlib, Qt, vendored code only (decision 2) |
 | `pytest tests --ci` skips `test_client.py` / inference tests | no generation was actually verified | they skip when no ComfyUI is reachable at `127.0.0.1:8188`; run `tests/test_workflow.py` against a real server to verify generation |
 | Qt without a display | `QApplication`/libEGL import errors | `QT_QPA_PLATFORM=offscreen` (conftest and gate set it) |
+| core-node autogrow inputs named per-node (`images.image0` vs `images.image_0`) | graph test passes with the builder's own names; server fails "unexpected keyword argument" | take input names from the template workflow or `object_info`, never from a sibling builder |
 
 ## Task triage
 
