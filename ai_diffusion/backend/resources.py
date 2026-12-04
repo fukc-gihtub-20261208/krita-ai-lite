@@ -78,6 +78,7 @@ class Arch(Enum):
     zimage = "Z-Image"
     ernie = "ERNIE Image"
     krea2 = "Krea 2"
+    boogu = "Boogu Image"
     fibo2 = "Fibo 2.0"
     moss = "Moss"
 
@@ -112,6 +113,8 @@ class Arch(Enum):
             return Arch.ernie
         if string == "krea2":
             return Arch.krea2
+        if string in {"boogu", "boogu-image"}:
+            return Arch.boogu
         if string == "fibo2":
             return Arch.fibo2
         if string == "moss-image":
@@ -150,7 +153,13 @@ class Arch(Enum):
 
     @property
     def supports_edit(self):  # includes text-to-image models that can also edit
-        return self.is_edit or self.is_flux2 or self is Arch.qwen2 or self is Arch.fibo2
+        return (
+            self.is_edit
+            or self.is_flux2
+            or self is Arch.qwen2
+            or self is Arch.fibo2
+            or self is Arch.boogu
+        )
 
     @property
     def is_flux2(self):
@@ -179,6 +188,8 @@ class Arch(Enum):
                 return ["ministral"]
             case Arch.krea2 | Arch.fibo2:
                 return ["qwen_3vl_4b"]
+            case Arch.boogu:
+                return ["qwen_3vl_8b"]
             case Arch.flux3:
                 return ["qwen_3vl_4b"]
             case Arch.moss:
@@ -201,6 +212,7 @@ class Arch(Enum):
             Arch.zimage,
             Arch.ernie,
             Arch.krea2,
+            Arch.boogu,
             Arch.fibo2,
             Arch.moss,
         ]
@@ -335,7 +347,7 @@ class ControlMode(Enum):
 
     def can_substitute_instruction(self, arch: Arch):
         """True if this control mode is covered by instruction-following edit models."""
-        if arch.is_flux2 or arch is Arch.qwen2 or arch is Arch.fibo2:
+        if arch.is_flux2 or arch is Arch.qwen2 or arch is Arch.fibo2 or arch is Arch.boogu:
             return self in [
                 ControlMode.style,
                 ControlMode.composition,
@@ -590,6 +602,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.vae, Arch.zimage, "default"): ["z-image", "flux-", "flux_", "flux/", "flux1", "ae.s"],
     resource_id(ResourceKind.vae, Arch.ernie, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.krea2, "default"): ["qwen_image"],
+    resource_id(ResourceKind.vae, Arch.boogu, "default"): ["ae.s", "flux-", "flux_", "flux/", "flux1"],
     resource_id(ResourceKind.vae, Arch.fibo2, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.moss, "default"): ["flux2"],
 }
@@ -621,6 +634,8 @@ required_resource_ids = {
     ResourceId(ResourceKind.vae, Arch.ernie, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.krea2, "qwen_3vl_4b"),
     ResourceId(ResourceKind.vae, Arch.krea2, "default"),
+    ResourceId(ResourceKind.text_encoder, Arch.boogu, "qwen_3vl_8b"),
+    ResourceId(ResourceKind.vae, Arch.boogu, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.fibo2, "qwen_3vl_4b"),
     ResourceId(ResourceKind.vae, Arch.fibo2, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.moss, "qwen_35_9b"),

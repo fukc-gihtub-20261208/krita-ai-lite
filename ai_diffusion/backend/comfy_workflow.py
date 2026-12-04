@@ -480,6 +480,9 @@ class ComfyWorkflow:
     def differential_diffusion(self, model: Output):
         return self.add("DifferentialDiffusion", 1, model=model)
 
+    def model_sampling_aura_flow(self, model: Output, shift=3.16):
+        return self.add("ModelSamplingAuraFlow", 1, model=model, shift=shift)
+
     def model_sampling_discrete(self, model: Output, sampling: str, zsnr=False):
         return self.add("ModelSamplingDiscrete", 1, model=model, sampling=sampling, zsnr=zsnr)
 
@@ -692,6 +695,27 @@ class ComfyWorkflow:
         for i, image in enumerate(images):
             args[f"images.image_{i + 1}"] = image
         positive, negative, _ = self.add("TextEncodeFibo2", 3, **args)  # latent output unused
+        return ConditioningOutput(positive, negative)
+
+    def text_encode_boogu(
+        self,
+        clip: Output,
+        vae: Output,
+        images: list[Output],
+        positive: str | Output,
+        negative: str | Output,
+    ):
+        assert len(images) >= 1, "Boogu edit conditioning requires at least one reference image"
+        assert len(images) <= 16, "TextEncodeBooguEdit supports a maximum of 16 reference images"
+        args: dict[str, Any] = {
+            "clip": clip,
+            "vae": vae,
+            "prompt": positive,
+            "negative_prompt": negative,
+        }
+        for i, image in enumerate(images):
+            args[f"images.image_{i + 1}"] = image
+        positive, negative = self.add("TextEncodeBooguEdit", 2, **args)
         return ConditioningOutput(positive, negative)
 
     def reference_multi_latent(

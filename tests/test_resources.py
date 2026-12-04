@@ -57,6 +57,7 @@ def test_resource_ids_exist():
             Arch.anima,
             Arch.ernie,
             Arch.krea2,
+            Arch.boogu,
             Arch.fibo2,
             Arch.moss,
         ):
