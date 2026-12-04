@@ -1205,7 +1205,13 @@ class ComfyWorkflow:
 
     def _load_image_cache(self, image: Image, alpha: bool):
         rgb, a = self.add("ETN_LoadImageCache", 2, id=self._add_image_hashed(image))
-        return self.apply_mask(rgb, a) if alpha else rgb
+        if not alpha:
+            return rgb
+        if not image.has_alpha:
+            # ETN_LoadImageCache reports the red channel as mask for alpha-less images;
+            # use a fully opaque alpha instead, as the official templates do for RGB input
+            a = self.add("SolidMask", 1, value=1.0, width=image.width, height=image.height)
+        return self.apply_mask(rgb, a)
 
     def _load_mask_runtime(self, mask: Image, alpha: bool):
         return self.add("ETN_InjectMask", 1, id=self._add_image(mask))
