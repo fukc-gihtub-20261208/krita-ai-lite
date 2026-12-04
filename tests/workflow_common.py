@@ -66,6 +66,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "Flux 2 - Euler"
         style.cfg_scale = 1.0
         style.sampler_steps = 5
+    if arch is Arch.flux2_dev:
+        style.sampler = "Flux 2 Dev - Euler"
+        style.cfg_scale = 4.0
+        style.sampler_steps = 20
     if arch is Arch.qwen_e_p:
         style.sampler = "Euler beta"
         style.cfg_scale = 2.5

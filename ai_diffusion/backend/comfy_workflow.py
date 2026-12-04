@@ -354,7 +354,14 @@ class ComfyWorkflow:
     ):
         self.sample_count += steps - start_at_step
 
-        if is_one(cfg):
+        if arch is Arch.flux2_dev:
+            # FLUX.2 Dev is guidance-distilled: the official recipe (image_flux2
+            # templates) feeds the prompt through FluxGuidance and samples cfg-free.
+            # The style's guidance slider is used as the guidance value, as done for
+            # the removed Flux.1 Dev (13e613f); 3.5 is the un-distilled default.
+            positive = self.flux_guidance(cond.positive, cfg if cfg > 1 else 3.5)
+            guider = self.basic_guider(model, positive)
+        elif is_one(cfg):
             guider = self.basic_guider(model, cond.positive)
         else:
             guider = self.cfg_guider(model, cond, cfg)
@@ -445,6 +452,9 @@ class ComfyWorkflow:
 
     def basic_guider(self, model: Output, positive: Output):
         return self.add("BasicGuider", 1, model=model, conditioning=positive)
+
+    def flux_guidance(self, conditioning: Output, guidance=3.5):
+        return self.add("FluxGuidance", 1, conditioning=conditioning, guidance=guidance)
 
     def cfg_guider(self, model: Output, cond: ConditioningOutput, cfg=7.0):
         return self.add(

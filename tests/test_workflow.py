@@ -469,6 +469,132 @@ def test_boogu_checkpoint_detection():
     assert Arch.from_string("qwen-image") is not Arch.boogu
 
 
+def test_flux2_dev_checkpoint_detection():
+    assert Arch.from_string("flux2", "dev") is Arch.flux2_dev
+    assert Arch.from_string("flux2", "klein-9b") is not Arch.flux2_dev
+    assert Arch.from_string("flux2") is not Arch.flux2_dev
+
+
+def _flux2_dev_models():
+    models = ClientModels()
+    models.checkpoints = {
+        "F2DEV": CheckpointInfo("flux2-dev_i8.safetensors", Arch.flux2_dev, FileFormat.diffusion)
+    }
+    models.resources[resource_id(ResourceKind.text_encoder, Arch.all, "mistral_3_small")] = (
+        "mistral_3_small_flux2_i8.safetensors"
+    )
+    models.resources[resource_id(ResourceKind.vae, Arch.flux2_dev, "default")] = (
+        "full_encoder_small_decoder.safetensors"
+    )
+    models.resources[resource_id(ResourceKind.lora, Arch.flux2_dev, "turbo")] = (
+        "Flux_2-Turbo-LoRA_comfyui.safetensors"
+    )
+    return models
+
+
+def test_flux2_dev_workflow():
+    w = ComfyWorkflow()
+    models = _flux2_dev_models()
+    model, clip, vae = workflow.load_checkpoint_with_lora(
+        w, CheckpointInput("F2DEV", Arch.flux2_dev), models
+    )
+    cond = workflow.Conditioning(
+        workflow.TextPrompt("a ship at sea", ""), workflow.TextPrompt("", "")
+    )
+    prompt, _ = workflow.encode_prompt(w, cond, clip, vae, None)
+    latents = w.empty_latent_image(Extent(1024, 1024), Arch.flux2_dev)
+    w.sampler_custom_advanced(
+        model,
+        prompt,
+        latents,
+        Arch.flux2_dev,
+        sampler="euler",
+        scheduler="flux2",
+        steps=20,
+        cfg=4.0,
+        extent=Extent(1024, 1024),
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    loaders = {n["class_type"]: n["inputs"] for n in w.root.values()}
+    assert loaders["UNETLoader"]["unet_name"] == "flux2-dev_i8.safetensors"
+    assert loaders["CLIPLoader"]["type"] == "flux2"
+    assert loaders["CLIPLoader"]["clip_name"] == "mistral_3_small_flux2_i8.safetensors"
+    assert loaders["VAELoader"]["vae_name"] == "full_encoder_small_decoder.safetensors"
+    assert loaders["EmptyFlux2LatentImage"]["width"] == 1024
+    assert loaders["Flux2Scheduler"]["steps"] == 20
+
+    # like the t2i template: guidance-distilled sampling, no CFG guider
+    assert loaders["FluxGuidance"]["conditioning"] == [node_id("CLIPTextEncode"), 0]
+    assert abs(loaders["FluxGuidance"]["guidance"] - 4.0) < 1e-9
+    assert loaders["BasicGuider"]["conditioning"] == [node_id("FluxGuidance"), 0]
+    assert "CFGGuider" not in loaders
+
+
+def test_flux2_dev_edit_workflow():
+    w = ComfyWorkflow()
+    models = _flux2_dev_models()
+    model, clip, vae = workflow.load_checkpoint_with_lora(
+        w, CheckpointInput("F2DEV", Arch.flux2_dev), models
+    )
+    image = w.empty_image(Extent(64, 64), 0)
+    cond = workflow.Conditioning(
+        workflow.TextPrompt("make it night", ""),
+        workflow.TextPrompt("", ""),
+        edit_reference=True,
+    )
+    prompt, latent = workflow.encode_prompt(w, cond, clip, vae, None, image)
+    assert latent is not None  # the encoded input image is sampled at full denoise
+    w.sampler_custom_advanced(
+        model,
+        prompt,
+        latent,
+        Arch.flux2_dev,
+        sampler="euler",
+        scheduler="flux2",
+        steps=20,
+        cfg=4.0,
+        extent=Extent(64, 64),
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    loaders = {n["class_type"]: n["inputs"] for n in w.root.values()}
+    assert loaders["VAEEncode"]["pixels"] == [str(image.node), image.output]
+    refs = [n for n in w.root.values() if n["class_type"] == "ReferenceLatent"]
+    assert len(refs) == 2  # positive and negative carry the reference
+    for ref in refs:
+        assert ref["inputs"]["latent"] == [node_id("VAEEncode"), 0]
+
+
+def test_flux2_dev_turbo_job():
+    """The turbo sampler preset resolves and loads the official Turbo LoRA."""
+    style = ensure(Style.load(Styles.default_builtin_folder / "flux2-dev-turbo.json"))
+    style.checkpoints = ["F2DEV"]
+    models = _flux2_dev_models()
+
+    cond = ConditioningInput("a fox")
+    job = workflow.prepare(
+        WorkflowKind.generate,
+        Extent(64, 64),
+        cond,
+        style,
+        seed=7,
+        models=models,
+        files=FileLibrary(FileCollection(), FileCollection()),
+        perf=PerformanceSettings(),
+    )
+    assert LoraInput("Flux_2-Turbo-LoRA_comfyui.safetensors", 1.0) in ensure(job.models).loras
+    sampling = ensure(job.sampling)
+    assert sampling.sampler == "euler"
+    assert sampling.scheduler == "flux2"
+    assert sampling.total_steps == 8
+    assert abs(sampling.cfg_scale - 4.0) < 1e-9
+
+
 def _moss_models(with_edit_adapter=False):
     models = ClientModels()
     models.checkpoints = {
@@ -840,6 +966,20 @@ def test_generate_qwen21_turbo(qtapp, client):
         style=default_style(client, Arch.qwen2),
     )
     result = run_and_save(qtapp, client, job, "test_generate_qwen21_turbo")
+    assert result.extent == extent
+
+
+def test_generate_flux2_dev(qtapp, client):
+    extent = Extent(1024, 1024)
+    prompt = ConditioningInput("ship")
+    job = create(
+        WorkflowKind.generate,
+        client,
+        canvas=extent,
+        cond=prompt,
+        style=default_style(client, Arch.flux2_dev),
+    )
+    result = run_and_save(qtapp, client, job, "test_generate_flux2_dev")
     assert result.extent == extent
 
 
@@ -1259,7 +1399,15 @@ def test_refine_live(qtapp, client):
 
 @pytest.mark.parametrize(
     "arch",
-    [Arch.flux2_4b, Arch.qwen_e_p, Arch.flux3, Arch.fibo2, Arch.boogu, Arch.moss],
+    [
+        Arch.flux2_4b,
+        Arch.qwen_e_p,
+        Arch.flux3,
+        Arch.fibo2,
+        Arch.boogu,
+        Arch.moss,
+        Arch.flux2_dev,
+    ],
 )
 def test_edit(qtapp, client, arch):
     image = Image.load(image_dir / "flowers.webp")

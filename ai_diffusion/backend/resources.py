@@ -68,6 +68,7 @@ class Arch(Enum):
 
     flux2_4b = "Flux 2 Klein 4B"
     flux2_9b = "Flux 2 Klein 9B"
+    flux2_dev = "Flux 2 Dev"
     flux3 = "Flux 3 Klein"
     qwen = "Qwen"
     qwen_e = "Qwen Edit"
@@ -92,6 +93,8 @@ class Arch(Enum):
             return Arch.flux2_4b
         if string == "flux2_9b" or (string == "flux2" and model_type == "klein-9b"):
             return Arch.flux2_9b
+        if string == "flux2_dev" or (string == "flux2" and model_type == "dev"):
+            return Arch.flux2_dev
         if string == "flux3":
             return Arch.flux3
         if string == "qwen-image" and "edit" in filename:
@@ -168,7 +171,7 @@ class Arch(Enum):
 
     @property
     def is_flux2(self):
-        return self in [Arch.flux2_4b, Arch.flux2_9b, Arch.flux3]
+        return self in [Arch.flux2_4b, Arch.flux2_9b, Arch.flux2_dev, Arch.flux3]
 
     @property
     def is_qwen_like(self):
@@ -181,6 +184,8 @@ class Arch(Enum):
                 return ["qwen_3_4b"]
             case Arch.flux2_9b:
                 return ["qwen_3_8b"]
+            case Arch.flux2_dev:
+                return ["mistral_3_small"]
             case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p | Arch.qwen_l:
                 return ["qwen"]
             case Arch.qwen2:
@@ -207,6 +212,7 @@ class Arch(Enum):
         return [
             Arch.flux2_4b,
             Arch.flux2_9b,
+            Arch.flux2_dev,
             Arch.flux3,
             Arch.qwen,
             Arch.qwen_e,
@@ -584,6 +590,7 @@ search_paths: dict[str, list[str]] = {
         "moss_image_edit",
     ],
     resource_id(ResourceKind.lora, Arch.anima, "turbo"): ["anima-turbo-lora"],
+    resource_id(ResourceKind.lora, Arch.flux2_dev, "turbo"): ["Flux_2-Turbo-LoRA", "flux-2-turbo"],
     resource_id(ResourceKind.lora, Arch.flux2_4b, ControlMode.inpaint): ["flux-2-klein-4B-outpaint-lora", "4b-outpaint-lora", "LyNiaZ53Tudg0J6sT8Xbx"],
     resource_id(ResourceKind.model_patch, Arch.zimage, ControlMode.universal): ["z-image-turbo-fun-controlnet-union-2.1", "z-image-turbo-fun-controlnet-union"],
     resource_id(ResourceKind.model_patch, Arch.zimage, ControlMode.blur): ["z-image-turbo-fun-controlnet-tile-2.1", "z-image-turbo-fun-controlnet-tile"],
@@ -600,8 +607,10 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen_3vl_4b"): ["qwen3vl_4b", "qwen_3vl_4b", "qwen3-vl-4b"],
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen_3vl_8b"): ["qwen3vl_8b", "qwen_3vl_8b", "qwen3-vl-8b"],
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen_35_9b"): ["qwen35_9b", "qwen3.5_9b", "qwen3.5-9b", "qwen35-9b"],
+    resource_id(ResourceKind.text_encoder, Arch.all, "mistral_3_small"): ["mistral_3_small", "mistral3_small", "mistral-3"],
     resource_id(ResourceKind.vae, Arch.flux2_4b, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_9b, "default"): ["flux2"],
+    resource_id(ResourceKind.vae, Arch.flux2_dev, "default"): ["full_encoder_small_decoder", "flux2"],
     resource_id(ResourceKind.vae, Arch.flux3, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.qwen, "default"): ["qwen"],
     resource_id(ResourceKind.vae, Arch.qwen_e, "default"): ["qwen"],
@@ -627,6 +636,8 @@ required_resource_ids = {
     ResourceId(ResourceKind.text_encoder, Arch.zimage, "qwen_3_4b"),
     ResourceId(ResourceKind.text_encoder, Arch.flux2_4b, "qwen_3_4b"),
     ResourceId(ResourceKind.text_encoder, Arch.flux2_9b, "qwen_3_8b"),
+    ResourceId(ResourceKind.text_encoder, Arch.flux2_dev, "mistral_3_small"),
+    ResourceId(ResourceKind.vae, Arch.flux2_dev, "default"),
     ResourceId(ResourceKind.upscaler, Arch.all, UpscalerName.default),
     ResourceId(ResourceKind.upscaler, Arch.all, UpscalerName.fast_2x),
     ResourceId(ResourceKind.inpaint, Arch.all, "default"),

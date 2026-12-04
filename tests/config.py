@@ -13,6 +13,7 @@ benchmark_dir = test_dir / "benchmark"
 default_checkpoint = {
     Arch.flux2_4b: "flux-2-klein-4b.safetensors",
     Arch.flux2_9b: "flux-2-klein-9b.safetensors",
+    Arch.flux2_dev: "flux2-dev_i8.safetensors",
     Arch.flux3: "flux3-image-klein-int8-convrot.safetensors",
     Arch.qwen_e_p: "qwen_image_edit_2511_fp8mixed.safetensors",
     Arch.fibo2: "fibo2_edit_turbo_int8_convrot.safetensors",

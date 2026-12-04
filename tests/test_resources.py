@@ -53,6 +53,7 @@ def test_resource_ids_exist():
             Arch.qwen_e_p,
             Arch.qwen2,
             Arch.flux2_9b,
+            Arch.flux2_dev,
             Arch.flux3,
             Arch.anima,
             Arch.ernie,

@@ -153,6 +153,8 @@ def load_checkpoint_with_lora(
                 clip = w.load_clip(te["qwen_3_4b"], type="flux2")
             case Arch.flux2_9b:
                 clip = w.load_clip(te["qwen_3_8b"], type="flux2")
+            case Arch.flux2_dev:
+                clip = w.load_clip(te["mistral_3_small"], type="flux2")
             case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p | Arch.qwen_l:
                 clip = w.load_clip(te["qwen"], type="qwen_image")
             case Arch.anima:
@@ -499,7 +501,7 @@ def apply_reference_conditioning(
         )
 
     match arch:
-        case Arch.flux2_4b | Arch.flux2_9b | Arch.qwen_e_p:
+        case Arch.flux2_4b | Arch.flux2_9b | Arch.flux2_dev | Arch.qwen_e_p:
             if cond.edit_reference and input_image:
                 input_latent = vae_encode(w, vae, input_image, tiled_vae)
                 prompt = add_ref(prompt, input_latent)
