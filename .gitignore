@@ -9,7 +9,7 @@
 .server
 __pycache__
 scripts/upload.py
-scripts/docker/krita-ai-diffusion
+scripts/docker/krita-ai-lite
 scripts/docker/ComfyUI
 scripts/downloads
 service
@@ -18,7 +18,8 @@ tests/server
 tests/results
 tests/benchmark
 tests/images/inpaint
-krita_ai_diffusion*.zip
+tests/images/upscale
+krita_ai_lite*.zip
 TODO.md
 .idea
 venv

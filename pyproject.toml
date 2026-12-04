@@ -1,6 +1,6 @@
 [project]
 dynamic = ["version"]
-name = "krita-ai-diffusion"
+name = "krita-ai-lite"
 requires-python = ">=3.10"
 
 [tool.uv]

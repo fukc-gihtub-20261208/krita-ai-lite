@@ -43,7 +43,7 @@ def _get_user_data_dir():
             dir = Path(
                 QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
             )
-            dir = dir / "krita-ai-diffusion"
+            dir = dir / "krita-ai-lite"
         dir.mkdir(exist_ok=True)
     except Exception:
         return Path(__file__).parent

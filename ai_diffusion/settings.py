@@ -420,7 +420,7 @@ class Settings(QObject):
     _document_defaults = Setting(_("Document Defaults"), {}, _("Recently used document settings"))
 
     # Folder where intermediate images are stored for debug purposes (default: None)
-    debug_image_folder = os.environ.get("KRITA_AI_DIFFUSION_DEBUG_IMAGE")
+    debug_image_folder = os.environ.get("KRITA_AI_LITE_DEBUG_IMAGE")
 
     changed = pyqtSignal(str, object)
 
