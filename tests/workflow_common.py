@@ -74,6 +74,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "Flux - Euler simple"
         style.cfg_scale = 3.5
         style.sampler_steps = 20
+    if arch is Arch.moss:
+        style.sampler = "ER SDE Simple"
+        style.cfg_scale = 2.5
+        style.sampler_steps = 25
     return style
 
 
