@@ -6,7 +6,6 @@ import krita
 from krita import DockWidget, Krita
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -21,88 +20,12 @@ from ..localization import translate as _
 from ..model.connection import ConnectionState
 from ..model.model import DocumentModel, Workspace
 from ..model.root import root
-from ..model.updates import UpdateState
-from ..settings import settings
 from . import theme
 from .animation import AnimationWidget
 from .custom_workflow import CustomWorkflowWidget
 from .generation import GenerationWidget
 from .live import LiveWidget
 from .upscale import UpscaleWidget
-
-
-class AutoUpdateWidget(QWidget):
-    def __init__(self, parent: QWidget):
-        super().__init__(parent)
-
-        update_message = QLabel(_("A new plugin version is available!"), self)
-        self._update_status = QLabel(self)
-        self._update_status.setStyleSheet(f"color: {theme.yellow}; font-weight: bold;")
-        self._update_error = QLabel(self)
-
-        self._update_checkbox = QCheckBox(_("Check for updates on startup"), self)
-        self._update_checkbox.setChecked(settings.auto_update)
-        self._update_checkbox.stateChanged.connect(self._toggle_auto_update)
-
-        self._update_button = QPushButton(_("Download and Install"), self)
-        self._update_button.setMinimumHeight(32)
-        self._update_button.clicked.connect(self._run_update)
-
-        update_layout = QVBoxLayout()
-        update_layout.addWidget(update_message)
-        update_layout.addWidget(self._update_status)
-        update_layout.addWidget(self._update_error)
-        update_layout.addWidget(self._update_checkbox)
-        update_layout.addWidget(self._update_button)
-        self.setLayout(update_layout)
-
-        root.auto_update.latest_version_changed.connect(self.update_content)
-        root.auto_update.error_changed.connect(self.update_content)
-        settings.changed.connect(self.update_content)
-        self.update_content()
-
-    def update_content(self):
-        self._update_checkbox.setChecked(settings.auto_update)
-
-        au = root.auto_update
-        match au.state:
-            case UpdateState.checking:
-                self._update_status.setText(_("Checking for updates..."))
-                self._update_button.setEnabled(False)
-            case UpdateState.available:
-                self._update_status.setText(_("Latest version") + f": {au.latest_version}")
-                self._update_button.setEnabled(True)
-            case UpdateState.downloading:
-                self._update_status.setText(_("Downloading package..."))
-                self._update_button.setEnabled(False)
-            case UpdateState.installing:
-                self._update_status.setText(_("Installing new version..."))
-                self._update_button.setEnabled(False)
-            case UpdateState.failed_update:
-                self._update_status.setText(_("Update failed"))
-                self._update_error.setText(au.error)
-                self._update_button.setEnabled(True)
-            case UpdateState.restart_required:
-                self._update_status.setText(_("Please restart Krita to complete the update!"))
-                self._update_button.setEnabled(False)
-
-        self.setVisible(self.is_visible)
-
-    @property
-    def is_visible(self):
-        return settings.auto_update and root.auto_update.state not in [
-            UpdateState.latest,
-            UpdateState.failed_check,
-            UpdateState.checking,
-        ]
-
-    def _toggle_auto_update(self):
-        settings.auto_update = self._update_checkbox.isChecked()
-        settings.save()
-        root.auto_update.state_changed.emit(root.auto_update.state)
-
-    def _run_update(self):
-        root.auto_update.run()
 
 
 class ConnectionWidget(QWidget):
@@ -175,7 +98,6 @@ class WelcomeWidget(QWidget):
         header_layout.addWidget(header_logo)
         header_layout.addWidget(header_text)
 
-        self._update_widget = AutoUpdateWidget(self)
         self._connection_widget = ConnectionWidget(self)
 
         info = QLabel(
@@ -188,23 +110,15 @@ class WelcomeWidget(QWidget):
 
         layout.addLayout(header_layout)
         layout.addSpacing(12)
-        layout.addWidget(self._update_widget)
         layout.addWidget(self._connection_widget)
         layout.addSpacing(24)
         layout.addWidget(info, 0, Qt.AlignmentFlag.AlignRight)
         layout.addStretch()
 
         self.update_content()
-        root.auto_update.state_changed.connect(self.update_content)
 
     def update_content(self):
-        self._update_widget.update_content()
         self._connection_widget.update_content()
-        self._connection_widget.setVisible(not self._update_widget.is_visible)
-
-    @property
-    def requires_update(self):
-        return self._update_widget.is_visible
 
 
 class ImageDiffusionWidget(DockWidget):
@@ -228,7 +142,6 @@ class ImageDiffusionWidget(DockWidget):
 
         self._welcome.accepted.connect(self.update_content)
         root.connection.state_changed.connect(self.update_content)
-        root.auto_update.state_changed.connect(self.update_content)
         root.model_created.connect(self.register_model)
 
     def canvasChanged(self, canvas: krita.Canvas):
@@ -248,8 +161,7 @@ class ImageDiffusionWidget(DockWidget):
         model = root.model_for_active_document()
         connection = root.connection
         is_connected = connection.state is ConnectionState.connected
-        requires_update = self._welcome.requires_update
-        if model is None or not is_connected or requires_update:
+        if model is None or not is_connected:
             self._frame.setCurrentWidget(self._welcome)
         elif model.workspace is Workspace.generation:
             self._generation.model = model

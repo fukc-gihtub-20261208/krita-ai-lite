@@ -12,7 +12,6 @@ from PyQt6.QtGui import (
     QGuiApplication,
 )
 from PyQt6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDialog,
     QHBoxLayout,
@@ -36,7 +35,6 @@ from ..localization import Localization
 from ..localization import translate as _
 from ..model.connection import ConnectionState, apply_performance_preset
 from ..model.root import collect_diagnostics, root
-from ..model.updates import UpdateState
 from ..settings import ImageFileFormat, PerformancePreset, Settings, settings
 from ..style import Style
 from .settings_widgets import (
@@ -48,7 +46,7 @@ from .settings_widgets import (
     SwitchSetting,
 )
 from .style import StylePresets
-from .theme import add_header, green, grey, logo, prompt_max_line_count, red, yellow
+from .theme import add_header, green, grey, prompt_max_line_count, red, yellow
 
 
 class ConnectionSettings(SettingsTab):
@@ -254,6 +252,7 @@ class InterfaceSettings(SettingsTab):
             ComboBoxSetting(S._apply_region_behavior_live, parent=self),
         )
         self.add("new_seed_after_apply", SwitchSetting(S._new_seed_after_apply, parent=self))
+
         self.add("save_image_format", ComboBoxSetting(S._save_image_format, parent=self))
         self.add("save_image_metadata", SwitchSetting(S._save_image_metadata, parent=self))
         self.add("debug_dump_workflow", SwitchSetting(S._debug_dump_workflow, parent=self))
@@ -456,199 +455,6 @@ class PerformanceSettings(SettingsTab):
         settings.dynamic_caching = self._dynamic_caching.value
 
 
-class AboutSettings(SettingsTab):
-    def __init__(self):
-        super().__init__(_("Plugin Information and Updates"))
-
-        large = self.font()
-        large.setPointSize(large.pointSize() + 2)
-
-        extra_large = self.font()
-        extra_large.setPointSize(extra_large.pointSize() + 4)
-
-        bold = self.font()
-        bold.setBold(True)
-
-        italic = self.font()
-        italic.setItalic(True)
-
-        header_layout = QHBoxLayout()
-        header_logo = QLabel(self)
-        font_height = QFontMetrics(extra_large).height() + 4
-        header_logo.setPixmap(logo().scaled(font_height * 2, font_height * 2))
-        header_logo.setMaximumSize(font_height * 2, font_height * 2)
-        header_text = QLabel("Generative AI\nfor Krita", self)
-        header_text.setFont(extra_large)
-        header_layout.addWidget(header_logo)
-        header_layout.addWidget(header_text)
-
-        current_version_name = QLabel(_("Current version") + ":", self)
-        current_version_value = QLabel(__version__, self)
-
-        latest_version_name = QLabel(_("Latest version") + ":", self)
-        self._latest_version_value = QLabel(self)
-        self._latest_version_value.setFont(bold)
-
-        self._update_error = QLabel(self)
-        self._update_error.setFont(italic)
-
-        self._update_checkbox = QCheckBox(_("Check for updates on startup"), self)
-        self._update_checkbox.setChecked(settings.auto_update)
-        self._update_checkbox.stateChanged.connect(self.write)
-
-        self._check_button = QPushButton(_("Check for Updates"), self)
-        self._check_button.setMinimumWidth(font_height * 6)
-        self._check_button.clicked.connect(self._check_updates)
-
-        self._update_button = QPushButton(_("Download and Install"), self)
-        self._update_button.setMinimumWidth(font_height * 6)
-        self._update_button.clicked.connect(self._run_update)
-
-        sys_header = QLabel(_("System Information"), self)
-        sys_header.setFont(large)
-        sys_desc = QLabel(_("Please attach this information when reporting issues!"), self)
-        sys_desc.setFont(italic)
-        sys_button = QPushButton(_("Collect Diagnostics"), self)
-        sys_button.setMinimumWidth(font_height * 6)
-        sys_button.clicked.connect(self._collect_diagnostics)
-        anchor = _("View log files")
-        open_log_button = QLabel(f"<a href='file://{util.log_dir}'>{anchor}</a>", self)
-        open_log_button.setToolTip(str(util.log_dir))
-        open_log_button.linkActivated.connect(self._open_logs)
-
-        doc_header = QLabel(_("Documentation and Support"), self)
-        doc_header.setFont(large)
-
-        doc_links = QLabel(_links_text, self)
-        doc_links.setOpenExternalLinks(True)
-        doc_contact = QLabel(_contact_text, self)
-        doc_contact.setOpenExternalLinks(True)
-
-        self._layout.addLayout(header_layout)
-        self._layout.addSpacing(10)
-        current_version_layout = QHBoxLayout()
-        current_version_layout.addWidget(current_version_name)
-        current_version_layout.addWidget(current_version_value)
-        current_version_layout.addStretch()
-        self._layout.addLayout(current_version_layout)
-        latest_version_layout = QHBoxLayout()
-        latest_version_layout.addWidget(latest_version_name)
-        latest_version_layout.addWidget(self._latest_version_value)
-        latest_version_layout.addStretch()
-        self._layout.addLayout(latest_version_layout)
-        self._layout.addWidget(self._update_error)
-        self._layout.addWidget(self._update_checkbox)
-        update_layout = QHBoxLayout()
-        update_layout.addWidget(self._check_button)
-        update_layout.addWidget(self._update_button)
-        update_layout.addStretch()
-        self._layout.addLayout(update_layout)
-        self._layout.addSpacing(20)
-        self._layout.addWidget(sys_header)
-        self._layout.addWidget(sys_desc)
-        self._layout.addWidget(sys_button, alignment=Qt.AlignmentFlag.AlignLeft)
-        self._layout.addWidget(open_log_button)
-        self._layout.addSpacing(20)
-        self._layout.addWidget(doc_header)
-        self._layout.addSpacing(5)
-        doc_layout = QHBoxLayout()
-        doc_layout.addWidget(doc_links)
-        doc_layout.addSpacing(40)
-        doc_layout.addWidget(doc_contact)
-        doc_layout.addStretch()
-        self._layout.addLayout(doc_layout)
-        self._layout.addStretch()
-
-        root.auto_update.state_changed.connect(self._update_content)
-        self._update_content()
-
-    def _update_content(self):
-        self._check_button.setEnabled(False)
-        self._update_button.setEnabled(False)
-        self._update_error.clear()
-
-        au = root.auto_update
-        match au.state:
-            case UpdateState.unknown:
-                self._latest_version_value.setText(_("Not checked"))
-                self._check_button.setEnabled(True)
-            case UpdateState.checking:
-                self._latest_version_value.setText(_("Checking for updates..."))
-            case UpdateState.latest:
-                self._latest_version_value.setText(au.latest_version)
-                self._check_button.setEnabled(True)
-            case UpdateState.available:
-                self._latest_version_value.setText(au.latest_version)
-                self._check_button.setEnabled(True)
-                self._update_button.setEnabled(True)
-            case UpdateState.downloading:
-                self._latest_version_value.setText(_("Downloading package..."))
-            case UpdateState.installing:
-                self._latest_version_value.setText(_("Installing new version..."))
-            case UpdateState.failed_check:
-                self._latest_version_value.setText(_("Unknown"))
-                self._update_error.setText(au.error)
-                self._check_button.setEnabled(True)
-            case UpdateState.failed_update:
-                self._latest_version_value.setText(_("Update failed"))
-                self._update_error.setText(au.error)
-                self._check_button.setEnabled(True)
-                self._update_button.setEnabled(True)
-            case UpdateState.restart_required:
-                self._latest_version_value.setText(
-                    _("Please restart Krita to complete the update!")
-                )
-
-    def _check_updates(self):
-        root.auto_update.check()
-
-    def _run_update(self):
-        root.auto_update.run()
-
-    def _read(self):
-        self._update_checkbox.setChecked(settings.auto_update)
-
-    def _write(self):
-        settings.auto_update = self._update_checkbox.isChecked()
-
-    def _collect_diagnostics(self):
-        diagnostics = collect_diagnostics()
-        clipboard = QGuiApplication.clipboard()
-        if clipboard is not None:
-            clipboard.setText(diagnostics)
-
-        window = QDialog(self)
-        window.setWindowTitle(_("Diagnostics Information"))
-        layout = QVBoxLayout()
-        text = QTextEdit(window)
-        text.setReadOnly(True)
-        text.setText(diagnostics)
-        text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.SmallestReadableFont))
-        if clipboard is not None:
-            msg = _("System information has been copied to the clipboard.")
-            layout.addWidget(QLabel("✔️ " + msg))
-        layout.addSpacing(6)
-        layout.addWidget(text)
-        window.setLayout(layout)
-        window.resize(min(self.width(), 800), 640)
-        window.exec()
-
-    def _open_logs(self):
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(util.log_dir)))
-
-
-_links_text = """
-<a href='https://www.interstice.cloud'>Website</a><br><br>
-<a href='https://docs.interstice.cloud'>Handbook: Guides and Tips</a><br><br>
-<a href='https://github.com/Acly/krita-ai-diffusion'>GitHub</a>
-"""
-
-_contact_text = """
-<a href='https://github.com/Acly/krita-ai-diffusion/issues'>Issues</a><br><br>
-<a href='https://github.com/Acly/krita-ai-diffusion/discussions'>Discussions</a><br><br>
-<a href='https://discord.gg/pWyzHfHHhU'>Discord</a>
-"""
-
 
 class SettingsDialog(QDialog):
     _instance = None
@@ -677,7 +483,6 @@ class SettingsDialog(QDialog):
         self.diffusion = DiffusionSettings()
         self.interface = InterfaceSettings()
         self.performance = PerformanceSettings()
-        self.about = AboutSettings()
 
         self._stack = QStackedWidget(self)
         self._list = QListWidget(self)
@@ -693,7 +498,6 @@ class SettingsDialog(QDialog):
         create_list_item(_("Diffusion"), self.diffusion)
         create_list_item(_("Interface"), self.interface)
         create_list_item(_("Performance"), self.performance)
-        create_list_item(_("Plugin"), self.about)
 
         self._list.setCurrentRow(0)
         self._list.currentRowChanged.connect(self._change_page)
@@ -715,6 +519,9 @@ class SettingsDialog(QDialog):
         self._open_folder_link.linkActivated.connect(self._open_settings_folder)
         self._open_folder_link.setToolTip(str(util.user_data_dir))
 
+        self._diagnostics_button = QPushButton(_("Collect Diagnostics"), self)
+        self._diagnostics_button.clicked.connect(self._collect_diagnostics)
+
         self._close_button = QPushButton(_("Ok"), self)
         self._close_button.clicked.connect(self._close)
 
@@ -724,6 +531,7 @@ class SettingsDialog(QDialog):
         button_layout.addWidget(version_label)
         button_layout.addStretch()
         button_layout.addWidget(self._open_folder_link)
+        button_layout.addWidget(self._diagnostics_button)
         button_layout.addSpacing(8)
         button_layout.addWidget(self._close_button)
         inner.addLayout(button_layout)
@@ -737,7 +545,6 @@ class SettingsDialog(QDialog):
         self.diffusion.read()
         self.interface.read()
         self.performance.read()
-        self.about.read()
 
     def restore_defaults(self):
         settings.restore()
@@ -765,6 +572,28 @@ class SettingsDialog(QDialog):
 
     def _open_settings_folder(self):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(util.user_data_dir)))
+
+    def _collect_diagnostics(self):
+        diagnostics = collect_diagnostics()
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(diagnostics)
+
+        window = QDialog(self)
+        window.setWindowTitle(_("Diagnostics Information"))
+        layout = QVBoxLayout()
+        text = QTextEdit(window)
+        text.setReadOnly(True)
+        text.setText(diagnostics)
+        text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.SmallestReadableFont))
+        if clipboard is not None:
+            msg = _("System information has been copied to the clipboard.")
+            layout.addWidget(QLabel("✔️ " + msg))
+        layout.addSpacing(6)
+        layout.addWidget(text)
+        window.setLayout(layout)
+        window.resize(min(self.width(), 800), 640)
+        window.exec()
 
     def _close(self):
         _ = self.close()

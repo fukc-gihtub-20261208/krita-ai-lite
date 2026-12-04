@@ -20,7 +20,6 @@ from ..util import client_logger as log
 from .connection import Connection, ConnectionState
 from .custom_workflow import WorkflowCollection
 from .model import DocumentModel
-from .updates import AutoUpdate
 
 
 class Root(QObject):
@@ -44,9 +43,6 @@ class Root(QObject):
         self._models: list[Root.PerDocument] = []
         self._null_model = DocumentModel(Document(), self._connection, self._workflows)
         self._recent = RecentlyUsedSync.from_settings()
-        self._auto_update = AutoUpdate()
-        if settings.auto_update:
-            self._auto_update.check()
         self._connection.message_received.connect(self._handle_message)
         self._connection.models_changed.connect(self._update_files)
 
@@ -90,10 +86,6 @@ class Root(QObject):
     @property
     def workflows(self) -> WorkflowCollection:
         return self._workflows
-
-    @property
-    def auto_update(self) -> AutoUpdate:
-        return self._auto_update
 
     @property
     def active_model(self):
