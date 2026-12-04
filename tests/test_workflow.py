@@ -29,7 +29,7 @@ from ai_diffusion.files import File, FileCollection, FileFormat, FileLibrary, Fi
 from ai_diffusion.image import Bounds, Extent, Image, Mask
 from ai_diffusion.pose import Pose
 from ai_diffusion.settings import PerformanceSettings
-from ai_diffusion.style import Arch, Style
+from ai_diffusion.style import Arch, Style, Styles
 from ai_diffusion.util import ensure
 
 from .config import default_checkpoint, image_dir, reference_dir, result_dir, test_dir
@@ -467,6 +467,144 @@ def test_boogu_checkpoint_detection():
     assert Arch.from_string("boogu") is Arch.boogu
     assert Arch.from_string("boogu-image") is Arch.boogu
     assert Arch.from_string("qwen-image") is not Arch.boogu
+
+
+def _moss_models(with_edit_adapter=False):
+    models = ClientModels()
+    models.checkpoints = {
+        "MOSS": CheckpointInfo(
+            "moss_image_sft_int8_convrot.safetensors", Arch.moss, FileFormat.diffusion
+        )
+    }
+    models.resources[resource_id(ResourceKind.text_encoder, Arch.all, "qwen_35_9b")] = (
+        "qwen3.5_9b_int8_convrot.safetensors"
+    )
+    models.resources[resource_id(ResourceKind.vae, Arch.moss, "default")] = (
+        "flux2-vae_small.safetensors"
+    )
+    if with_edit_adapter:
+        models.resources[resource_id(ResourceKind.lora, Arch.moss, "edit")] = (
+            "moss_image_edit_lora_rank_64_bf16.safetensors"
+        )
+    return models
+
+
+def _moss_style():
+    style = ensure(Style.load(Styles.default_builtin_folder / "moss.json"))
+    style.checkpoints = ["MOSS"]
+    return style
+
+
+def test_moss_image_edit_job():
+    """Edit mode uses the same style settings as generate, plus the edit adapter LoRA."""
+    models = _moss_models(with_edit_adapter=True)
+    style = _moss_style()
+
+    cond = ConditioningInput("make it night", is_editing=True, edit_reference=True)
+    job = workflow.prepare(
+        WorkflowKind.refine,
+        Image.create(Extent(64, 64)),
+        cond,
+        style,
+        seed=7,
+        models=models,
+        files=FileLibrary(FileCollection(), FileCollection()),
+        perf=PerformanceSettings(),
+    )
+    sampling = ensure(job.sampling)
+    assert sampling.sampler == "er_sde"
+    assert sampling.scheduler == "simple"
+    assert sampling.total_steps == style.sampler_steps
+    assert abs(sampling.cfg_scale - style.cfg_scale) < 1e-9
+    assert job.conditioning and job.conditioning.edit_reference
+    assert (
+        LoraInput("moss_image_edit_lora_rank_64_bf16.safetensors", 1.0) in ensure(job.models).loras
+    )
+
+
+def test_moss_image_edit_workflow():
+    models = _moss_models()
+    checkpoint = CheckpointInput(
+        "MOSS",
+        Arch.moss,
+        rescale_cfg=0,
+        loras=[LoraInput("moss_image_edit_lora_rank_64_bf16.safetensors", 1.0)],
+    )
+
+    w = ComfyWorkflow()
+    model, clip, vae = workflow.load_checkpoint_with_lora(w, checkpoint, models, True)
+    image = w.empty_image(Extent(64, 64), 0)
+    cond = w.text_encode_moss_edit(clip.model, vae, [image], "make it night", "daylight")
+    w.sampler_custom_advanced(
+        model,
+        cond,
+        w.empty_latent_image(Extent(64, 64), Arch.moss),
+        Arch.moss,
+        sampler="er_sde",
+        scheduler="simple",
+        steps=25,
+        cfg=2.5,
+        extent=Extent(64, 64),
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    nodes = list(w.root.values())
+    assert node_id("TextEncodeMOSSImageEdit")
+    assert not any(n["class_type"].startswith("TextEncodeMOSSImageOstris") for n in nodes)
+    assert not any(n["class_type"] == "MOSSImageOstrisEditModelPatch" for n in nodes)
+    # edit adapters are loaded model-only
+    lora = w.root[node_id("LoraLoaderModelOnly")]
+    assert lora["inputs"]["model"] == [node_id("UNETLoader"), 0]
+    assert lora["inputs"]["lora_name"] == "moss_image_edit_lora_rank_64_bf16.safetensors"
+    assert not any(n["class_type"] == "SkipLayerGuidanceDiTSimple" for n in nodes)
+
+    tees = [n for n in nodes if n["class_type"] == "TextEncodeMOSSImageEdit"]
+    assert len(tees) == 2  # positive and negative carry the same references
+    for tee in tees:
+        assert tee["inputs"]["clip"] == [node_id("CLIPLoader"), 0]
+        assert tee["inputs"]["vae"] == [node_id("VAELoader"), 0]
+        assert tee["inputs"]["edit_format"] == "Moss-Image-Edit"
+        assert abs(tee["inputs"]["image_strength"] - 1.0) < 1e-9
+        assert tee["inputs"]["images.image_0"] == [node_id("EmptyImage"), 0]
+        assert "images.image_1" not in tee["inputs"]
+
+
+def test_moss_image_latent_edit_workflow():
+    models = _moss_models()
+    checkpoint = CheckpointInput("MOSS", Arch.moss, rescale_cfg=0)
+
+    w = ComfyWorkflow()
+    _model, _clip, _vae = workflow.load_checkpoint_with_lora(w, checkpoint, models, False)
+
+    nodes = list(w.root.values())
+    assert all(n["class_type"] != "TextEncodeMOSSImageEdit" for n in nodes)
+    assert all(n["class_type"] != "SkipLayerGuidanceDiTSimple" for n in nodes)
+
+
+def test_moss_image_edit_prompts():
+    files = FileLibrary(FileCollection(), FileCollection())
+    style = _moss_style()
+
+    cond = ConditioningInput("inpaint prompt")
+    result = workflow.prepare_prompts(
+        cond, style, 1, Arch.moss, InpaintMode.remove_object, files=files
+    )
+    assert result.conditioning.positive == "inpaint prompt"
+    assert not result.conditioning.edit_reference
+
+    cond = ConditioningInput("inpaint prompt", is_editing=True)
+    result = workflow.prepare_prompts(
+        cond, style, 1, Arch.moss, InpaintMode.remove_object, files=files
+    )
+    assert result.conditioning.positive == "Remove the object.\n\ninpaint prompt"
+
+    cond = ConditioningInput("inpaint prompt", is_editing=True, edit_reference=True)
+    result = workflow.prepare_prompts(
+        cond, style, 1, Arch.moss, InpaintMode.remove_object, files=files
+    )
+    assert result.conditioning.positive == "inpaint prompt"
 
 
 def test_qwen21_turbo_sampling():
@@ -1119,7 +1257,10 @@ def test_refine_live(qtapp, client):
     run_and_save(qtapp, client, job, "test_refine_live")
 
 
-@pytest.mark.parametrize("arch", [Arch.flux2_4b, Arch.qwen_e_p, Arch.flux3, Arch.fibo2, Arch.boogu])
+@pytest.mark.parametrize(
+    "arch",
+    [Arch.flux2_4b, Arch.qwen_e_p, Arch.flux3, Arch.fibo2, Arch.boogu, Arch.moss],
+)
 def test_edit(qtapp, client, arch):
     image = Image.load(image_dir / "flowers.webp")
     style = default_style(client, arch)

@@ -1059,6 +1059,7 @@ class GenerationWidget(QWidget):
         self.generate_button.setIcon(theme.icon(icon))
 
 
+
 _region_mask_button_icons = {
     True: theme.icon("region-alpha-active"),
     False: theme.icon("region-alpha"),

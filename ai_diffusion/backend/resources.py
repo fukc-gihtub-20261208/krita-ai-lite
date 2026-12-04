@@ -152,6 +152,11 @@ class Arch(Enum):
         return self in [Arch.qwen_e, Arch.qwen_e_p, Arch.qwen_l]
 
     @property
+    def supports_same_model_edit(self):  # can serve edit mode with the same model
+        # requires an edit adapter LoRA, see search_paths for ResourceKind.lora
+        return self is Arch.moss
+
+    @property
     def supports_edit(self):  # includes text-to-image models that can also edit
         return (
             self.is_edit
@@ -573,6 +578,11 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.controlnet, Arch.anima, ControlMode.line_art): ["anima*lllite*lineart", "anima*lllite*line_art"],
     resource_id(ResourceKind.controlnet, Arch.anima, ControlMode.depth): ["anima*lllite*depth"],
     resource_id(ResourceKind.controlnet, Arch.anima, ControlMode.pose): ["anima*lllite*pose", "anima*lllite*openpose"],
+    resource_id(ResourceKind.lora, Arch.moss, "edit"): [
+        "Moss-Image-Edit/adapter_model",
+        "moss-image-edit",
+        "moss_image_edit",
+    ],
     resource_id(ResourceKind.lora, Arch.anima, "turbo"): ["anima-turbo-lora"],
     resource_id(ResourceKind.lora, Arch.flux2_4b, ControlMode.inpaint): ["flux-2-klein-4B-outpaint-lora", "4b-outpaint-lora", "LyNiaZ53Tudg0J6sT8Xbx"],
     resource_id(ResourceKind.model_patch, Arch.zimage, ControlMode.universal): ["z-image-turbo-fun-controlnet-union-2.1", "z-image-turbo-fun-controlnet-union"],

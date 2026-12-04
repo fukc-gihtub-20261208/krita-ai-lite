@@ -127,7 +127,9 @@ def _fix_qwen21_turbo(checkpoint: CheckpointInput, sampling: SamplingInput):
         sampling.total_steps = 8
 
 
-def load_checkpoint_with_lora(w: ComfyWorkflow, checkpoint: CheckpointInput, models: ClientModels):
+def load_checkpoint_with_lora(
+    w: ComfyWorkflow, checkpoint: CheckpointInput, models: ClientModels, edit_reference=False
+):
     arch = checkpoint.version
     model_info = models.checkpoints.get(checkpoint.checkpoint)
     if model_info is None:
@@ -179,8 +181,13 @@ def load_checkpoint_with_lora(w: ComfyWorkflow, checkpoint: CheckpointInput, mod
     if vae is None:
         vae = w.load_vae(models.for_arch(arch).vae)
 
-    for lora in checkpoint.loras:
-        model, clip = w.load_lora(model, clip, lora.name, lora.strength, lora.strength)
+    if arch is Arch.moss and edit_reference:
+        # edit-adapter LoRAs target only the diffusion model, as in the official recipe
+        for lora in checkpoint.loras:
+            model = w.load_lora_model(model, lora.name, lora.strength)
+    else:
+        for lora in checkpoint.loras:
+            model, clip = w.load_lora(model, clip, lora.name, lora.strength, lora.strength)
 
     if arch is Arch.boogu and "turbo" not in model_info.filename.lower():
         # non-distilled Boogu checkpoints need the AuraFlow timestep shift,
@@ -561,6 +568,13 @@ def encode_prompt(
                 clip.model, vae, ref_images, positive, negative, width, height
             )
             return prompt, None  # note: latent returned by this node is always empty
+        elif arch is Arch.moss and cond.edit_reference:
+            # core MOSS edit conditioning: references enter the text encoder as VL images
+            # and as reference latents via the VAE; both branches carry the same images
+            positive = cond.positive.prepare(w, cond.style_prompt)
+            negative = cond.negative.prepare(w) if cond.negative else ""
+            prompt = w.text_encode_moss_edit(clip.model, vae, ref_images, positive, negative)
+            return prompt, None  # note: init latent is fully replaced at denoise 1.0
         elif arch is Arch.boogu and ref_images:
             # Boogu edit: references enter the text encoder as VL images and as reference
             # latents of both branches; plain text encoding (as in the t2i template) is
@@ -811,7 +825,7 @@ def generate(
     misc: MiscParams,
     models: ModelDict,
 ):
-    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
+    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
     model_orig = copy(model)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
     latent = w.empty_latent_image(extent.initial, models.arch, misc.batch_count)
@@ -945,7 +959,7 @@ def inpaint(
 
     is_inpaint_model = params.use_inpaint_model and models.find_control(ControlMode.inpaint) is None
 
-    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
+    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
     model = w.differential_diffusion(model)
     model_orig = copy(model)
 
@@ -1077,7 +1091,7 @@ def refine(
     misc: MiscParams,
     models: ModelDict,
 ):
-    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
+    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
     in_image = w.load_image(image, alpha=models.arch.supports_alpha)
     in_image = scale_to_initial(extent, w, in_image, models)
@@ -1117,7 +1131,7 @@ def refine_region(
 ):
     extent = ScaledExtent.from_input(images.extent)
 
-    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
+    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
     model = w.differential_diffusion(model)
     model_orig = copy(model)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
@@ -1267,7 +1281,7 @@ def upscale_tiled(
             extent.initial, extent.desired.width, sampling.denoise_strength, multiple
         )
 
-    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all)
+    model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
 
     in_image = w.load_image(image)
     if upscale.model:
@@ -1463,10 +1477,15 @@ _control_instructions = {
 }
 
 
-def build_instructions(cond: ConditioningInput, arch: Arch, inpaint: InpaintMode | None):
+def build_instructions(
+    cond: ConditioningInput,
+    arch: Arch,
+    inpaint: InpaintMode | None,
+    enable_edit_instructions: bool = False,
+):
     instructions = ""
 
-    if not cond.edit_reference and arch.supports_edit:
+    if not cond.edit_reference and (arch.supports_edit or enable_edit_instructions):
         match inpaint, arch:
             case InpaintMode.fill | InpaintMode.expand, Arch.flux2_4b | Arch.qwen2 | Arch.fibo2:
                 instructions += "Fill the green spaces according to the image.\n"
@@ -1529,7 +1548,12 @@ def prepare_prompts(
     cond.positive, extra_loras = extract_loras(cond.positive, files.loras)
     cond.positive = replace_layers(cond.positive, ref_layers, layer_replace)
     cond.positive += _collect_lora_triggers(models.loras, files)
-    cond.positive = build_instructions(cond, arch, inpaint)
+    cond.positive = build_instructions(
+        cond,
+        arch,
+        inpaint,
+        enable_edit_instructions=arch.supports_same_model_edit and cond.is_editing,
+    )
     if cond.positive == "" and inpaint is InpaintMode.remove_object:
         cond.positive = "background scenery"
     meta["prompt_final"] = cond.positive
@@ -1603,6 +1627,8 @@ def prepare(
 
     model_set = models.for_arch(arch)
     i.models.loras += _get_sampling_lora(style, is_live, model_set, models)
+    if arch.supports_same_model_edit and cond.edit_reference:
+        i.models.loras += _get_edit_adapter_lora(model_set)
     all_control = cond.control + [c for r in cond.regions for c in r.control]
     face_weight = median_or_zero(c.strength for c in all_control if c.mode is ControlMode.face)
     if face_weight > 0:
@@ -1792,6 +1818,16 @@ def create(i: WorkflowInput, models: ClientModels, comfy_mode=ComfyRunMode.serve
         )
     else:
         raise ValueError(f"Unsupported workflow kind: {i.kind}")
+
+
+def _get_edit_adapter_lora(model_set: ModelDict):
+    adapter = model_set.lora.find("edit")
+    if adapter is None:
+        paths = resources.search_path(ResourceKind.lora, model_set.arch, "edit") or []
+        raise ValueError(
+            f"Image editing requires an adapter LoRA ({', '.join(paths)}), which is not installed"
+        )
+    return [LoraInput(adapter, 1.0)]
 
 
 def _get_sampling_lora(style: Style, is_live: bool, model_set: ModelDict, models: ClientModels):

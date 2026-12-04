@@ -17,7 +17,7 @@ from PyQt6.QtCore import QMetaObject, QObject, Qt, QUuid, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QPainter
 
 from .. import eventloop, util
-from ..backend import resolution, workflow
+from ..backend import resolution, resources, workflow
 from ..backend.api import (
     ConditioningInput,
     ControlInput,
@@ -43,7 +43,7 @@ from ..backend.client import (
 )
 from ..backend.network import NetworkError
 from ..backend.resolution import compute_bounds, compute_relative_bounds
-from ..backend.resources import ControlMode
+from ..backend.resources import ControlMode, ResourceKind
 from ..document import Document, KritaDocument, SelectionModifiers
 from ..files import FileLibrary
 from ..image import BlendMode, Bounds, DummyImage, Extent, Image, Mask
@@ -268,7 +268,7 @@ class DocumentModel(QObject, ObservableProperties):
         ref_layers: dict[str, int] | None = None
         if not dryrun:
             conditioning, ref_layers = self._add_reference_layers(conditioning)
-
+            conditioning.edit_reference = self.is_editing and self._can_reference_condition()
         original_conditioning = conditioning
         inpaint_instruction = inpaint_mode if is_one(strength) else None
         conditioning, loras, prompt_meta = workflow.prepare_prompts(
@@ -476,6 +476,7 @@ class DocumentModel(QObject, ObservableProperties):
         conditioning, job_regions = process_regions(regions, bounds)
         conditioning.language = self.prompt_translation_language
         conditioning, ref_layers = self._add_reference_layers(conditioning)
+        conditioning.edit_reference = self.is_editing and self._can_reference_condition()
         conditioning, loras, _ = workflow.prepare_prompts(
             conditioning, self.style, self.seed, self.arch, None, ref_layers, is_live=True
         )
@@ -1021,6 +1022,29 @@ class DocumentModel(QObject, ObservableProperties):
     def name(self):
         return Path(self._doc.filename).stem
 
+    def _edit_adapter_available(self) -> bool:
+        """True if the adapter LoRA required for editing with the active model is
+        present. Models like MOSS Image only support edit mode through their
+        edit adapter, so edit mode is not offered without it."""
+        client = self._connection.client_if_connected
+        arch = resolve_arch(self.style, client)
+        if resources.search_path(ResourceKind.lora, arch, "edit") is None:
+            return False
+        if client is None:
+            return True  # model set unknown
+        return client.models.for_arch(arch).lora.find("edit") is not None
+
+    def _edit_nodes_available(self) -> bool:
+        """True if the server supports reference-conditioned editing."""
+        client = self._connection.client_if_connected
+        return client is not None and client.features.moss_edit
+
+    def _can_reference_condition(self) -> bool:
+        """True if the input image can condition generation as a reference."""
+        if self.arch.supports_edit:
+            return True
+        return self._edit_adapter_available() and self._edit_nodes_available()
+
     @property
     def edit_style(self) -> Style | None:
         style_arch = resolve_arch(self.style, self._connection.client_if_connected)
@@ -1418,6 +1442,7 @@ class AnimationWorkspace(QObject, ObservableProperties):
         conditioning, _ = process_regions(m.regions, bounds, self._model.layers.root, time=time)
         conditioning.language = m.prompt_translation_language
         conditioning, ref_layers = m._add_reference_layers(conditioning)
+        conditioning.edit_reference = m.is_editing and m._can_reference_condition()
         conditioning, loras, _prompt_meta = workflow.prepare_prompts(
             conditioning, m.style, seed, m.arch, None, ref_layers, is_live=is_live
         )

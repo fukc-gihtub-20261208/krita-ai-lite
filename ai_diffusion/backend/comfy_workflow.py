@@ -718,6 +718,32 @@ class ComfyWorkflow:
         positive, negative = self.add("TextEncodeBooguEdit", 2, **args)
         return ConditioningOutput(positive, negative)
 
+    def text_encode_moss_edit(
+        self,
+        clip: Output,
+        vae: Output,
+        images: list[Output],
+        positive: str | Output,
+        negative: str | Output,
+        image_strength: float = 1.0,
+    ):
+        assert 1 <= len(images) <= 10, "MOSS-Image edit supports 1 to 10 reference images"
+
+        def encode(text: str | Output):
+            args: dict[str, Any] = {
+                "clip": clip,
+                "prompt": text,
+                "edit_format": "Moss-Image-Edit",
+                "image_strength": image_strength,
+            }
+            if vae is not None:
+                args["vae"] = vae
+            for i, image in enumerate(images):
+                args[f"images.image_{i}"] = image
+            return self.add("TextEncodeMOSSImageEdit", 1, **args)
+
+        return ConditioningOutput(encode(positive), encode(negative))
+
     def reference_multi_latent(
         self,
         positive: Output,
