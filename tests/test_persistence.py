@@ -85,7 +85,6 @@ def test_recently_used(workflows_dir: Path, tmp_path: Path):
         model1.inpaint.mode = InpaintMode.fill
         model1.inpaint.fill = FillMode.blur
         model1.inpaint.use_inpaint = False
-        model1.inpaint.use_prompt_focus = True
         model1.inpaint.context = InpaintContext.entire_image
         model1.upscale.upscaler = "RealESRGAN_x4plus.pth"
 
@@ -101,7 +100,6 @@ def test_recently_used(workflows_dir: Path, tmp_path: Path):
         assert model2.inpaint.mode is InpaintMode.fill
         assert model2.inpaint.fill is FillMode.blur
         assert model2.inpaint.use_inpaint is False
-        assert model2.inpaint.use_prompt_focus is True
         assert model2.inpaint.context is InpaintContext.entire_image
         assert model2.upscale.upscaler == "RealESRGAN_x4plus.pth"
     finally:
@@ -135,7 +133,6 @@ async def test_sync(workflows_dir: Path):
     model1.inpaint.mode = InpaintMode.fill
     model1.inpaint.fill = FillMode.blur
     model1.inpaint.use_inpaint = False
-    model1.inpaint.use_prompt_focus = True
     model1.live.strength = 0.55
     model1.upscale.upscaler = "4x-UltraSharp.pt"
     model1.upscale.strength = 0.42
@@ -165,7 +162,6 @@ async def test_sync(workflows_dir: Path):
     assert model2.inpaint.mode is model1.inpaint.mode
     assert model2.inpaint.fill is model1.inpaint.fill
     assert model2.inpaint.use_inpaint == model1.inpaint.use_inpaint
-    assert model2.inpaint.use_prompt_focus == model1.inpaint.use_prompt_focus
     assert model2.live.strength == pytest.approx(model1.live.strength)
     assert model2.upscale.upscaler == model1.upscale.upscaler
     assert model2.upscale.strength == pytest.approx(model1.upscale.strength)

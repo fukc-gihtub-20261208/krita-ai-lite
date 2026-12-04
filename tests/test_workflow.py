@@ -1751,7 +1751,6 @@ def test_outpaint_resolution_multiplier(qtapp, client):
     run_and_save(qtapp, client, job, "test_outpaint_resolution_multiplier", image, mask)
 
 
-
 def test_translation(qtapp, client):
     cond = ConditioningInput("rote (kerze) auf einer fensterbank", style="photo", language="de")
     job = create(WorkflowKind.generate, client, canvas=Extent(512, 512), cond=cond)

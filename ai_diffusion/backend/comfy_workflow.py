@@ -593,7 +593,6 @@ class ComfyWorkflow:
         else:
             return self.add("EmptyLatentImage", 1, width=w, height=h, batch_size=batch_size)
 
-
     def clip_text_encode(self, clip: Output, text: str | Output):
         return self.add("CLIPTextEncode", 1, clip=clip, text=text)
 

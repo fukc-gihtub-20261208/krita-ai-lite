@@ -140,8 +140,6 @@ class Settings(QObject):
         _("Interface language used by the plugin - requires restart!"),
     )
 
-
-
     server_url: str
     _server_url = Setting(
         _("Server URL"),

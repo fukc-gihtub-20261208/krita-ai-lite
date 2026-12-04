@@ -1074,14 +1074,12 @@ class CustomInpaint(QObject, ObservableProperties):
     mode = Property(InpaintMode.automatic, persist=True)
     fill = Property(FillMode.neutral, persist=True)
     use_inpaint = Property(True, persist=True)
-    use_prompt_focus = Property(False, persist=True)
     context = Property(InpaintContext.automatic, persist=True)
     context_layer_id = Property(QUuid(), persist=True)
 
     mode_changed = pyqtSignal(InpaintMode)
     fill_changed = pyqtSignal(FillMode)
     use_inpaint_changed = pyqtSignal(bool)
-    use_prompt_focus_changed = pyqtSignal(bool)
     context_changed = pyqtSignal(InpaintContext)
     context_layer_id_changed = pyqtSignal(QUuid)
     modified = pyqtSignal(QObject, str)
@@ -1090,7 +1088,6 @@ class CustomInpaint(QObject, ObservableProperties):
         fill = FillMode.none if is_editing else self.fill
         params = InpaintParams(self.mode, mask.bounds, fill)
         params.use_inpaint_model = self.use_inpaint
-        params.use_condition_mask = self.use_prompt_focus
         return params
 
     def get_context(self, model: DocumentModel, mask: Mask | None):

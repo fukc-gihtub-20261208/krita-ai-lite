@@ -449,7 +449,6 @@ class PerformanceSettings(SettingsTab):
         ]
 
 
-
 class SettingsDialog(QDialog):
     _instance = None
 

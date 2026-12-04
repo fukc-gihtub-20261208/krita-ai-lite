@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import cast
 
 from krita import Krita
@@ -328,7 +329,6 @@ _special_lora_warning = _(
 
 class LoraList(QWidget):
     value_changed = pyqtSignal()
-
 
     last_filter = "All"
 
@@ -786,7 +786,6 @@ class StylePresets(SettingsTab):
 
     def _change_style(self):
         self._read_style(self.current_style)
-
 
     def _set_checkpoint_warning(self):
         self._checkpoint_warning.setVisible(False)

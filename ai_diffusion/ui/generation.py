@@ -582,14 +582,6 @@ class CustomInpaintWidget(QWidget):
         self.use_inpaint_button.setText(_("Seamless"))
         self.use_inpaint_button.setToolTip(_("Generate content which blends into the surroundings"))
 
-        self.use_prompt_focus_button = QCheckBox(self)
-        self.use_prompt_focus_button.setText(_("Focus"))
-        self.use_prompt_focus_button.setToolTip(
-            _(
-                "Use the text prompt to describe the selected region rather than the context area / Use only one regional prompt"
-            )
-        )
-
         self.edit_mode_switch = QCheckBox(self)
         self.edit_mode_switch.setText(_("Edit"))
         self.edit_mode_switch.setToolTip(_("Edit canvas with text instructions"))
@@ -630,7 +622,6 @@ class CustomInpaintWidget(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.use_inpaint_button)
-        layout.addWidget(self.use_prompt_focus_button)
         layout.addWidget(self.edit_mode_switch)
         layout.addWidget(self.fill_mode_combo, 1)
         layout.addWidget(self.context_combo, 1)
@@ -648,7 +639,6 @@ class CustomInpaintWidget(QWidget):
             self._model_bindings = [
                 bind_combo(model.inpaint, "fill", self.fill_mode_combo),
                 bind_toggle(model.inpaint, "use_inpaint", self.use_inpaint_button),
-                bind_toggle(model.inpaint, "use_prompt_focus", self.use_prompt_focus_button),
                 bind_toggle(model, "edit_mode", self.edit_mode_switch),
                 model.style_changed.connect(self.update_widgets_enabled),
                 model.strength_changed.connect(self.update_widgets_enabled),
@@ -663,7 +653,6 @@ class CustomInpaintWidget(QWidget):
         arch = self._model.arch
         self.fill_mode_combo.setEnabled(is_one(self.model.strength) and not self.model.is_editing)
         self.use_inpaint_button.setEnabled(arch.has_controlnet_inpaint)
-        self.use_prompt_focus_button.setVisible(False)
         self.edit_mode_switch.setEnabled(self.model.can_toggle_edit)
 
     def update_context_layers(self):
@@ -1057,7 +1046,6 @@ class GenerationWidget(QWidget):
 
         self.generate_button.operation = text
         self.generate_button.setIcon(theme.icon(icon))
-
 
 
 _region_mask_button_icons = {

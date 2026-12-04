@@ -4,7 +4,7 @@ and document data and forwards them as WorkflowInput to image generation clients
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,7 +15,7 @@ from PyQt6.QtCore import QByteArray, Qt
 
 from ai_diffusion.backend.api import WorkflowInput, WorkflowKind
 from ai_diffusion.backend.client import CheckpointInfo, ClientEvent, ClientMessage
-from ai_diffusion.backend.resources import Arch, ControlMode, ResourceKind, resource_id
+from ai_diffusion.backend.resources import Arch, ControlMode
 from ai_diffusion.document import KritaDocument
 from ai_diffusion.image import BlendMode, Bounds, Extent, Image, ImageCollection
 from ai_diffusion.layer import Layer, LayerType
@@ -51,7 +51,7 @@ def _make_style(checkpoint: str = "test-model.safetensors") -> Style:
 @asynccontextmanager
 async def _model_env(
     krita_doc: MockKritaDocument, workflows_folder: Path
-) -> AsyncIterator[tuple[DocumentModel, MockClient]]:
+) -> AsyncGenerator[tuple[DocumentModel, MockClient], None]:
     """Async context manager that sets up a fully wired DocumentModel/MockClient pair and tears down
     the Connection cleanly on exit to avoid pending-task warnings."""
     from ai_diffusion.model.root import root as plugin_root

@@ -64,7 +64,6 @@ class RecentlyUsedSync:
                 model.inpaint.mode = InpaintMode[self.inpaint_mode]
                 model.inpaint.fill = FillMode[self.inpaint_fill]
                 model.inpaint.use_inpaint = self.inpaint_use_model
-                model.inpaint.use_prompt_focus = self.inpaint_use_prompt_focus
                 model.upscale.upscaler = self.upscale_model
                 if self.inpaint_context != InpaintContext.layer_bounds.name:
                     model.inpaint.context = InpaintContext[self.inpaint_context]
@@ -77,7 +76,6 @@ class RecentlyUsedSync:
         model.inpaint.mode_changed.connect(self._set("inpaint_mode"))
         model.inpaint.fill_changed.connect(self._set("inpaint_fill"))
         model.inpaint.use_inpaint_changed.connect(self._set("inpaint_use_model"))
-        model.inpaint.use_prompt_focus_changed.connect(self._set("inpaint_use_prompt_focus"))
         model.inpaint.context_changed.connect(self._set("inpaint_context"))
         model.upscale.upscaler_changed.connect(self._set("upscale_model"))
 

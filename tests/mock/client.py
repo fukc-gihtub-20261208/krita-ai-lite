@@ -142,4 +142,3 @@ class MockClient(Client):
     def close(self):
         """Signal listen() to stop iterating."""
         self._queue.put_nowait(None)
-

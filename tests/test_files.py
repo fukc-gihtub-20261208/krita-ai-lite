@@ -153,7 +153,6 @@ def test_serialization(tmp_path: Path):
     file2 = files.add(File.local(test_file_path, compute_hash=True))
     files.set_meta(file2, "key", "value")
 
-
     files2 = FileCollection(tmp_path / "db.json")
     assert len(files2) == 2
     assert files2[0].id == file1.id and files2[0].source == file1.source
