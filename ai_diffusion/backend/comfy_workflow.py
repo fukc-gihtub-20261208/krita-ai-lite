@@ -499,6 +499,10 @@ class ComfyWorkflow:
     def rescale_cfg(self, model: Output, multiplier=0.7):
         return self.add("RescaleCFG", 1, model=model, multiplier=multiplier)
 
+    def cfg_norm(self, model: Output):
+        # JoyAI recipe: normalize the CFG output (model patch), as in the official template
+        return self.add("CFGNorm", 1, model=model, strength=1.0, pre_cfg=True)
+
     def load_checkpoint(self, checkpoint: str):
         return self.add_cached("CheckpointLoaderSimple", 3, ckpt_name=checkpoint)
 
@@ -552,7 +556,7 @@ class ComfyWorkflow:
 
     def empty_latent_image(self, extent: Extent, arch: Arch, batch_size=1):
         w, h = extent.width, extent.height
-        if arch.is_qwen_like or arch is Arch.zimage:
+        if arch.is_qwen_like or arch is Arch.zimage or arch is Arch.joyai:
             return self.add("EmptySD3LatentImage", 1, width=w, height=h, batch_size=batch_size)
         if arch.is_flux2 or arch is Arch.ernie or arch is Arch.moss or arch is Arch.fibo2:
             return self.add("EmptyFlux2LatentImage", 1, width=w, height=h, batch_size=batch_size)
@@ -727,6 +731,27 @@ class ComfyWorkflow:
             args[f"images.image_{i + 1}"] = image
         positive, negative = self.add("TextEncodeBooguEdit", 2, **args)
         return ConditioningOutput(positive, negative)
+
+    def text_encode_joyai(
+        self,
+        clip: Output,
+        vae: Output,
+        images: list[Output],
+        positive: str | Output,
+        negative: str | Output,
+    ):
+        assert 1 <= len(images) <= 6, "JoyAI Image Edit supports 1 to 6 reference images"
+
+        def encode(text: str | Output):
+            args: dict[str, Any] = {"clip": clip, "prompt": text}
+            if vae is not None:
+                args["vae"] = vae
+            for i, image in enumerate(images):
+                # the node's autogrow input prefix is "image": images.image0, image1, ...
+                args[f"images.image{i}"] = image
+            return self.add("TextEncodeJoyImageEdit", 1, **args)
+
+        return ConditioningOutput(encode(positive), encode(negative))
 
     def text_encode_moss_edit(
         self,

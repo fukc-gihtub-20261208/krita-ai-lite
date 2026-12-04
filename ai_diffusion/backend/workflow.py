@@ -175,6 +175,8 @@ def load_checkpoint_with_lora(
                 clip = w.load_clip(te["qwen_3vl_8b"], type="boogu")
             case Arch.moss:
                 clip = w.load_clip(te["qwen_35_9b"], type="moss_image")
+            case Arch.joyai:
+                clip = w.load_clip(te["qwen3vl_8b_joyimage"], type="joyimage")
             case _:
                 raise RuntimeError(f"No text encoder for model architecture {arch.name}")
 
@@ -190,6 +192,10 @@ def load_checkpoint_with_lora(
     else:
         for lora in checkpoint.loras:
             model, clip = w.load_lora(model, clip, lora.name, lora.strength, lora.strength)
+
+    if arch is Arch.joyai:
+        # the official recipe normalizes CFG on the model itself
+        model = w.cfg_norm(model)
 
     if arch is Arch.boogu and "turbo" not in model_info.filename.lower():
         # non-distilled Boogu checkpoints need the AuraFlow timestep shift,
@@ -570,6 +576,13 @@ def encode_prompt(
                 clip.model, vae, ref_images, positive, negative, width, height
             )
             return prompt, None  # note: latent returned by this node is always empty
+        elif arch is Arch.joyai and ref_images:
+            # core JoyAI edit conditioning: the input image enters the Qwen3VL
+            # text encoder directly; there is no separate latent-level reference path
+            positive = cond.positive.prepare(w, cond.style_prompt)
+            negative = cond.negative.prepare(w) if cond.negative else ""
+            prompt = w.text_encode_joyai(clip.model, vae, ref_images, positive, negative)
+            return prompt, None
         elif arch is Arch.moss and cond.edit_reference:
             # core MOSS edit conditioning: references enter the text encoder as VL images
             # and as reference latents via the VAE; both branches carry the same images

@@ -98,6 +98,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "Boogu Turbo - LCM"
         style.cfg_scale = 1.0
         style.sampler_steps = 4
+    if arch is Arch.joyai:
+        style.sampler = "JoyAI - Euler"
+        style.cfg_scale = 4.0
+        style.sampler_steps = 40
     return style
 
 

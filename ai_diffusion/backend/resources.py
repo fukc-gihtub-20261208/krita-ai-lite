@@ -82,6 +82,7 @@ class Arch(Enum):
     boogu = "Boogu Image"
     fibo2 = "Fibo 2.0"
     moss = "Moss"
+    joyai = "JoyAI Image Edit"
 
     auto = "Automatic"
     all = "All"
@@ -122,6 +123,8 @@ class Arch(Enum):
             return Arch.fibo2
         if string == "moss-image":
             return Arch.moss
+        if string == "joyimage":
+            return Arch.joyai
         return None
 
     @staticmethod
@@ -152,7 +155,7 @@ class Arch(Enum):
 
     @property
     def is_edit(self):  # edit models make changes to input images
-        return self in [Arch.qwen_e, Arch.qwen_e_p, Arch.qwen_l]
+        return self in [Arch.qwen_e, Arch.qwen_e_p, Arch.qwen_l, Arch.joyai]
 
     @property
     def supports_same_model_edit(self):  # can serve edit mode with the same model
@@ -204,6 +207,8 @@ class Arch(Enum):
                 return ["qwen_3vl_4b"]
             case Arch.moss:
                 return ["qwen_35_9b"]
+            case Arch.joyai:
+                return ["qwen3vl_8b_joyimage"]
             case _:
                 raise ValueError(f"Unsupported architecture: {self}")
 
@@ -226,6 +231,7 @@ class Arch(Enum):
             Arch.boogu,
             Arch.fibo2,
             Arch.moss,
+            Arch.joyai,
         ]
 
 
@@ -608,6 +614,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen_3vl_8b"): ["qwen3vl_8b", "qwen_3vl_8b", "qwen3-vl-8b"],
     resource_id(ResourceKind.text_encoder, Arch.all, "qwen_35_9b"): ["qwen35_9b", "qwen3.5_9b", "qwen3.5-9b", "qwen35-9b"],
     resource_id(ResourceKind.text_encoder, Arch.all, "mistral_3_small"): ["mistral_3_small", "mistral3_small", "mistral-3"],
+    resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_8b_joyimage"): ["qwen3vl_8b_joyimage", "joyimage"],
     resource_id(ResourceKind.vae, Arch.flux2_4b, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_9b, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.flux2_dev, "default"): ["full_encoder_small_decoder", "flux2"],
@@ -624,6 +631,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.vae, Arch.boogu, "default"): ["ae.s", "flux-", "flux_", "flux/", "flux1"],
     resource_id(ResourceKind.vae, Arch.fibo2, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.moss, "default"): ["flux2"],
+    resource_id(ResourceKind.vae, Arch.joyai, "default"): ["wan_2.1", "wan2.1", "wan2-1"],
 }
 # fmt: on
 
@@ -661,6 +669,8 @@ required_resource_ids = {
     ResourceId(ResourceKind.vae, Arch.fibo2, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.moss, "qwen_35_9b"),
     ResourceId(ResourceKind.vae, Arch.moss, "default"),
+    ResourceId(ResourceKind.text_encoder, Arch.joyai, "qwen3vl_8b_joyimage"),
+    ResourceId(ResourceKind.vae, Arch.joyai, "default"),
 }
 
 recommended_resource_ids = [

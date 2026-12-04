@@ -133,5 +133,12 @@
         "steps": 25,
         "minimum_steps": 4,
         "cfg": 3.5
+    },
+    "JoyAI - Euler": {
+        "sampler": "euler",
+        "scheduler": "normal",
+        "steps": 40,
+        "minimum_steps": 4,
+        "cfg": 4.0
     }
 }

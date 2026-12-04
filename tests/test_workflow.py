@@ -23,7 +23,7 @@ from ai_diffusion.backend.api import (
 )
 from ai_diffusion.backend.client import CheckpointInfo, Client, ClientEvent, ClientModels
 from ai_diffusion.backend.comfy_workflow import ComfyWorkflow
-from ai_diffusion.backend.resources import ControlMode, ResourceKind, resource_id
+from ai_diffusion.backend.resources import ControlMode, ResourceId, ResourceKind, resource_id
 from ai_diffusion.backend.workflow import detect_inpaint
 from ai_diffusion.files import File, FileCollection, FileFormat, FileLibrary, FileSource
 from ai_diffusion.image import Bounds, Extent, Image, Mask
@@ -475,6 +475,28 @@ def test_flux2_dev_checkpoint_detection():
     assert Arch.from_string("flux2") is not Arch.flux2_dev
 
 
+def test_joyai_checkpoint_detection():
+    assert Arch.from_string("joyimage") is Arch.joyai
+    assert Arch.from_string("qwen-image") is not Arch.joyai
+
+
+def test_text_encoder_search_path_ambiguity():
+    # a joyimage-tuned file must not satisfy the generic qwen_3vl_8b id,
+    # and must not miss its own, whichever order the server reports them in
+    from ai_diffusion.backend.comfy_client import find_model
+
+    files = [
+        "qwen3vl_8b_joyimage_edit_int8_convrot.safetensors",
+        "qwen3vl_8b_int8_convrot.safetensors",
+    ]
+    kind = ResourceKind.text_encoder
+    for ordering in (files, list(reversed(files))):
+        generic = find_model(ordering, ResourceId(kind, Arch.all, "qwen_3vl_8b"))
+        assert generic == "qwen3vl_8b_int8_convrot.safetensors"
+        specific = find_model(ordering, ResourceId(kind, Arch.all, "qwen3vl_8b_joyimage"))
+        assert specific == "qwen3vl_8b_joyimage_edit_int8_convrot.safetensors"
+
+
 def _flux2_dev_models():
     models = ClientModels()
     models.checkpoints = {
@@ -593,6 +615,85 @@ def test_flux2_dev_turbo_job():
     assert sampling.scheduler == "flux2"
     assert sampling.total_steps == 8
     assert abs(sampling.cfg_scale - 4.0) < 1e-9
+
+
+def _joyai_models():
+    models = ClientModels()
+    models.checkpoints = {
+        "JOYAI": CheckpointInfo(
+            "joyai_image_edit_int8_convrot.safetensors", Arch.joyai, FileFormat.diffusion
+        )
+    }
+    models.resources[resource_id(ResourceKind.text_encoder, Arch.all, "qwen3vl_8b_joyimage")] = (
+        "qwen3vl_8b_joyimage_edit_int8_convrot.safetensors"
+    )
+    models.resources[resource_id(ResourceKind.vae, Arch.joyai, "default")] = (
+        "wan_2.1_vae.safetensors"
+    )
+    return models
+
+
+def test_joyai_edit_workflow():
+    w = ComfyWorkflow()
+    models = _joyai_models()
+    model, clip, vae = workflow.load_checkpoint_with_lora(
+        w, CheckpointInput("JOYAI", Arch.joyai), models
+    )
+    image = w.empty_image(Extent(64, 64), 0)
+    cond = workflow.Conditioning(
+        workflow.TextPrompt("change the background to a glacial scene", ""),
+        workflow.TextPrompt("blurry", ""),
+        edit_reference=True,
+    )
+    prompt, latent = workflow.encode_prompt(w, cond, clip, vae, None, image)
+    assert latent is None  # the image conditions via the text encoder only
+    latents = w.empty_latent_image(Extent(64, 64), Arch.joyai)
+    w.sampler_custom_advanced(
+        model,
+        prompt,
+        latents,
+        Arch.joyai,
+        sampler="euler",
+        scheduler="normal",
+        steps=40,
+        cfg=4.0,
+        extent=Extent(64, 64),
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    loaders = {n["class_type"]: n["inputs"] for n in w.root.values()}
+    assert loaders["UNETLoader"]["unet_name"] == "joyai_image_edit_int8_convrot.safetensors"
+    assert loaders["CLIPLoader"]["type"] == "joyimage"
+    assert loaders["CLIPLoader"]["clip_name"] == "qwen3vl_8b_joyimage_edit_int8_convrot.safetensors"
+    assert loaders["VAELoader"]["vae_name"] == "wan_2.1_vae.safetensors"
+    assert loaders["EmptySD3LatentImage"]["width"] == 64
+
+    # the edit-recipe CFG normalization is applied to the model
+    assert loaders["CFGNorm"]["model"] == [node_id("UNETLoader"), 0]
+    assert abs(loaders["CFGNorm"]["strength"] - 1.0) < 1e-9
+    assert loaders["CFGGuider"]["model"] == [node_id("CFGNorm"), 0]
+    assert loaders["BasicScheduler"]["model"] == [node_id("CFGNorm"), 0]
+
+    # like the edit template: separate nodes for positive and negative,
+    # both carrying the input image as the reference
+    tees = [n for n in w.root.values() if n["class_type"] == "TextEncodeJoyImageEdit"]
+    assert len(tees) == 2
+    for tee in tees:
+        assert tee["inputs"]["clip"] == [node_id("CLIPLoader"), 0]
+        assert tee["inputs"]["vae"] == [node_id("VAELoader"), 0]
+        assert tee["inputs"]["images.image0"] == [str(image.node), image.output]
+
+    def node_key(node):
+        return next(k for k, n in w.root.items() if n is node)
+
+    positive = next(
+        t for t in tees if t["inputs"]["prompt"] == "change the background to a glacial scene"
+    )
+    negative = next(t for t in tees if t["inputs"]["prompt"] == "blurry")
+    assert loaders["CFGGuider"]["positive"] == [node_key(positive), 0]
+    assert loaders["CFGGuider"]["negative"] == [node_key(negative), 0]
 
 
 def _moss_models(with_edit_adapter=False):
@@ -1407,6 +1508,7 @@ def test_refine_live(qtapp, client):
         Arch.boogu,
         Arch.moss,
         Arch.flux2_dev,
+        Arch.joyai,
     ],
 )
 def test_edit(qtapp, client, arch):

@@ -19,6 +19,7 @@ default_checkpoint = {
     Arch.fibo2: "fibo2_edit_turbo_int8_convrot.safetensors",
     Arch.boogu: "boogu_image_edit_turbo_hotfix_1k_20260708_int8_convrot.safetensors",
     Arch.moss: "moss_image_sft_int8_convrot.safetensors",
+    Arch.joyai: "joyai_image_edit_int8_convrot.safetensors",
     Arch.qwen2: "qwen_image_2.1_turbo_int8_convrot.safetensors",
     Arch.zimage: "z_image_turbo_fp8_e4m3fn.safetensors",
     Arch.anima: "anima-base-v1.0.safetensors",
