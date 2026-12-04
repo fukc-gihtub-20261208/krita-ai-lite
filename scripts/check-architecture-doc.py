@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import itertools
 import os
 import re
 import subprocess
@@ -63,8 +64,8 @@ EXT_LIST = (
     "rs|cu|cuh|cpp|cc|c|h|hpp|toml|mk|sh|ps1|json|md|ts|tsx|js|jsx|mjs|html|css|"
     "py|jinja|j2|yaml|yml|txt|lock|go|java|kt|swift|rb|cmake|proto|sql"
 )
-FILE_EXT = re.compile(rf"\.(?:{EXT_LIST})$", re.I)
-BARE_FILE = re.compile(rf"^[\w.-]+\.(?:{EXT_LIST})$", re.I)
+FILE_EXT = re.compile(rf"\.(?:{EXT_LIST})$", re.IGNORECASE)
+BARE_FILE = re.compile(rf"^[\w.-]+\.(?:{EXT_LIST})$", re.IGNORECASE)
 NOEXT_NAMES = {"Makefile", "Containerfile", "Dockerfile", "LICENSE", "NOTICE", "CODEOWNERS"}
 PATH_SHAPE = re.compile(r"^[\w.@+~-]+(?:/[\w.@+~-]+)*/?$")
 GLOB_SHAPE = re.compile(r"^[\w.@+~*?-]+(?:/[\w.@+~*?-]+)*/?$")
@@ -76,7 +77,7 @@ LABEL = re.compile(
     r"generated|gitignored|git-ignored|untracked|build output|build artifact|"
     r"build product|produced by|emitted|output of|created by|embedded by|"
     r"not checked in|not in the repo|local fixture|local-only|fixture-gated",
-    re.I,
+    re.IGNORECASE,
 )
 
 SECRET = [
@@ -85,7 +86,9 @@ SECRET = [
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"),
     re.compile(r"\bsk-[A-Za-z0-9]{20,}"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|token)\b\s*[:=]\s*[\"'][^\"'\s]{8,}[\"']"),
+    re.compile(
+        r"(?i)\b(?:password|passwd|secret|api[_-]?key|token)\b\s*[:=]\s*[\"'][^\"'\s]{8,}[\"']"
+    ),
 ]
 EMAIL = re.compile(r"\b[\w.+-]+@(?!example\.)[\w-]+\.[\w.-]+\b")
 
@@ -95,58 +98,103 @@ PROSE_ID = re.compile(
 )
 MATURITY = re.compile(
     r"\b(?:fully implemented|primary (?:host|platform)|production[- ]ready|"
-    r"experimental|mature|battle[- ]tested|stable release|feature[- ]complete)\b", re.I)
-EDITORIAL = re.compile(r"\b(?:a bet|deliberate\w*|by design|on purpose|the hard part|intentional\w*)\b", re.I)
-JUDGMENT = re.compile(r"\b(?:elegant\w*|messy|legacy|poorly designed|hacky|spaghetti|technical debt)\b", re.I)
-RECOMMEND = re.compile(r"\b(?:should|ought to|ideally|recommend\w*|best practice)\b", re.I)
-SPECULATE = re.compile(r"\b(?:probably|presumably|perhaps|likely (?:added|because|to be)|might be)\b", re.I)
+    r"experimental|mature|battle[- ]tested|stable release|feature[- ]complete)\b",
+    re.IGNORECASE,
+)
+EDITORIAL = re.compile(
+    r"\b(?:a bet|deliberate\w*|by design|on purpose|the hard part|intentional\w*)\b", re.IGNORECASE
+)
+JUDGMENT = re.compile(
+    r"\b(?:elegant\w*|messy|legacy|poorly designed|hacky|spaghetti|technical debt)\b", re.IGNORECASE
+)
+RECOMMEND = re.compile(r"\b(?:should|ought to|ideally|recommend\w*|best practice)\b", re.IGNORECASE)
+SPECULATE = re.compile(
+    r"\b(?:probably|presumably|perhaps|likely (?:added|because|to be)|might be)\b", re.IGNORECASE
+)
 HISTORY = re.compile(
     r"\b(?:roadmap|future work|upcoming|will be added|originally|historically|"
-    r"was (?:added|removed|replaced)|used to|formerly)\b", re.I)
-META = re.compile(r"\b(?:I analy[sz]ed|I read|I found|As an AI|Let me|we will see)\b", re.I)
+    r"was (?:added|removed|replaced)|used to|formerly)\b",
+    re.IGNORECASE,
+)
+META = re.compile(
+    r"\b(?:I analy[sz]ed|I read|I found|As an AI|Let me|we will see)\b", re.IGNORECASE
+)
 MEASURED = re.compile(
     r"\b\d[\d,.]*\s*(?:tok/s|tokens/s|req/s|MiB/s|GiB/s|GB/s|MB/s|tokens/round|ms|µs)\b"
-    r"|\b\d+(?:\.\d+)?x (?:faster|slower)\b", re.I)
-VERSION_PIN = re.compile(r"[\w./-]+:\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?$|[≥>]=?\s*\d+\.\d+|\bv\d+\.\d+\.\d+\b")
+    r"|\b\d+(?:\.\d+)?x (?:faster|slower)\b",
+    re.IGNORECASE,
+)
+VERSION_PIN = re.compile(
+    r"[\w./-]+:\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?$|[≥>]=?\s*\d+\.\d+|\bv\d+\.\d+\.\d+\b"
+)
 NUMREF = re.compile(r"§\s*\d|\bSection \d+\b|\bsee \d+\.\s")
 PLACEHOLDER = re.compile(
-    r"\bTBD\b|\bFIXME\b|\bTODO\b|<Project Name>|<Component name>|<!--\s*CHUNK\s*-->")
+    r"\bTBD\b|\bFIXME\b|\bTODO\b|<Project Name>|<Component name>|<!--\s*CHUNK\s*-->"
+)
 LINEREF_ERR = re.compile(rf"\.(?:{EXT_LIST})(?::\d+(?:-\d+)?|#L\d+)|/blob/[0-9a-f]{{7,40}}/")
-LINEREF_WARN = re.compile(r"\blines? \d+(?:\s*[-\u2013]\s*\d+)?\b", re.I)
+LINEREF_WARN = re.compile(r"\blines? \d+(?:\s*[-\u2013]\s*\d+)?\b", re.IGNORECASE)
 TAG = re.compile(r"\((?:inferred|unverified)\)")
 STACKED_TAG = re.compile(r"\((?:inferred|unverified)\)[\s*`]*\((?:inferred|unverified)\)")
 NESTED_TAG = re.compile(r"\([^()\n]*\((?:inferred|unverified)\)[^()\n]*\)")
-CONFIRM = re.compile(r"\b(?:was|were|is|are|been) (?:confirmed|verified)\b|\bconfirmed (?:by|in)\b", re.I)
-METHOD = re.compile(r"\b(?:repo-wide (?:symbol )?search|symbol search|was checked by (?:grep|search)|I (?:searched|grepped))\b", re.I)
-CRITIQUE = re.compile(r"\bduplicat(?:es|ing)\b|\bprivate (?:backend|endpoint|api)\b|\bhistorical\b|\bside-effectful\b|\bworkaround\b|\bbrittle\b|\bhacky\b", re.I)
-DERIVED_COUNT = re.compile(r"\b(?:holds|contains|has|ships|defines|registers|exposes)\s+\d+\s+(?:[\w-]+\s+){0,2}[\w-]+", re.I)
+CONFIRM = re.compile(
+    r"\b(?:was|were|is|are|been) (?:confirmed|verified)\b|\bconfirmed (?:by|in)\b", re.IGNORECASE
+)
+METHOD = re.compile(
+    r"\b(?:repo-wide (?:symbol )?search|symbol search|was checked by (?:grep|search)|I (?:searched|grepped))\b",
+    re.IGNORECASE,
+)
+CRITIQUE = re.compile(
+    r"\bduplicat(?:es|ing)\b|\bprivate (?:backend|endpoint|api)\b|\bhistorical\b|\bside-effectful\b|\bworkaround\b|\bbrittle\b|\bhacky\b",
+    re.IGNORECASE,
+)
+DERIVED_COUNT = re.compile(
+    r"\b(?:holds|contains|has|ships|defines|registers|exposes)\s+\d+\s+(?:[\w-]+\s+){0,2}[\w-]+",
+    re.IGNORECASE,
+)
 VERSION_NUM = re.compile(r"(?<![\w./-])\d+\.\d+\.\d+(?![\w/-])")
 NOT_DISC = re.compile(
     r"\bnot part of the architecture\b|\bnot reproduced\b|\bTrue for\b|\bconfirmed\b|"
-    r"\bbenchmarks?\b|\bbadges?\b|\bspeed tables?\b", re.I)
+    r"\bbenchmarks?\b|\bbadges?\b|\bspeed tables?\b",
+    re.IGNORECASE,
+)
 UNQ_PATH = re.compile(r"(?<![\w./@:\\-])((?:[\w.@+-]+/)+[\w.@+-]*)")
-UNQ_FILE = re.compile(rf"(?<![\w./@:\\-])(\w[\w.-]*\.(?:{EXT_LIST}))(?![\w/-])", re.I)
-UNQ_IDENT = re.compile(r"(?<![\w`])(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[a-z]+(?:_[a-z0-9]+)+)(?![\w`])")
+UNQ_FILE = re.compile(rf"(?<![\w./@:\\-])(\w[\w.-]*\.(?:{EXT_LIST}))(?![\w/-])", re.IGNORECASE)
+UNQ_IDENT = re.compile(
+    r"(?<![\w`])(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[a-z]+(?:_[a-z0-9]+)+)(?![\w`])"
+)
 DIAGRAM_LANGS = {"mermaid", "text", "txt", "ascii", ""}
 
 WANT = [
-    "Overview", "Repository Layout", "System Architecture",
-    "Entry Points and Lifecycle", "Components", "Data Model and State",
-    "Control and Data Flow", "Concurrency and Execution Model",
-    "External Interfaces", "Configuration", "Build, Test, and Release",
-    "Cross-Cutting Concerns", "Notable Characteristics", "Dead or Unwired Code",
-    "Discrepancies Between Prose and Code", "Scope and Coverage",
-    "Appendix A: Glossary", "Appendix B: File Index",
+    "Overview",
+    "Repository Layout",
+    "System Architecture",
+    "Entry Points and Lifecycle",
+    "Components",
+    "Data Model and State",
+    "Control and Data Flow",
+    "Concurrency and Execution Model",
+    "External Interfaces",
+    "Configuration",
+    "Build, Test, and Release",
+    "Cross-Cutting Concerns",
+    "Notable Characteristics",
+    "Dead or Unwired Code",
+    "Discrepancies Between Prose and Code",
+    "Scope and Coverage",
+    "Appendix A: Glossary",
+    "Appendix B: File Index",
 ]
 NUMPREFIX = re.compile(r"^\d+\.\s*")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^\s*(```+|~~~+)\s*([\w+-]*)")
-SPAN = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.S)
+SPAN = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.DOTALL)
 
 
 def git(args, cwd):
     try:
-        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=120)
+        r = subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, timeout=120, check=False
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return r.stdout if r.returncode == 0 else None
@@ -186,8 +234,13 @@ class Repo:
             return False
         if rel not in self._ignored:
             try:
-                r = subprocess.run(["git", "check-ignore", "-q", "--", rel], cwd=self.root,
-                                   capture_output=True, timeout=60)
+                r = subprocess.run(
+                    ["git", "check-ignore", "-q", "--", rel],
+                    check=False,
+                    cwd=self.root,
+                    capture_output=True,
+                    timeout=60,
+                )
                 self._ignored[rel] = r.returncode == 0
             except (OSError, subprocess.SubprocessError):
                 self._ignored[rel] = False
@@ -251,7 +304,7 @@ def paragraph(lines, idx):
     hi = idx
     while hi + 1 < len(lines) and lines[hi + 1].strip() and hi - idx < 8:
         hi += 1
-    return "\n".join(lines[lo:hi + 1])
+    return "\n".join(lines[lo : hi + 1])
 
 
 def main(argv=None):
@@ -281,7 +334,11 @@ def main(argv=None):
         return 2
 
     doc_abs = os.path.abspath(args.doc)
-    root = args.root or (git(["rev-parse", "--show-toplevel"], os.path.dirname(doc_abs)) or "").strip() or os.getcwd()
+    root = (
+        args.root
+        or (git(["rev-parse", "--show-toplevel"], os.path.dirname(doc_abs)) or "").strip()
+        or os.getcwd()
+    )
     repo = Repo(root)
     doc_rel = os.path.relpath(doc_abs, root).replace(os.sep, "/")
     rep = Report()
@@ -309,7 +366,7 @@ def main(argv=None):
     sec2 = []  # (title, start, end) for level-2 sections
     for k, (lvl, title, i) in enumerate(heads):
         if lvl == 2:
-            end = next((j for (l2, _, j) in heads[k + 1:] if l2 <= 2), len(lines))
+            end = next((j for (l2, _, j) in heads[k + 1 :] if l2 <= 2), len(lines))
             sec2.append((title, i, end))
 
     def section(name):
@@ -328,25 +385,44 @@ def main(argv=None):
         bounds = [0] + bounds
     units = []
     comp_range = section("Components")
-    for a, b in zip(bounds, bounds[1:]):
+    for a, b in itertools.pairwise(bounds):
         size = len("\n".join(lines[a:b]).encode("utf-8"))
         title = next((t for (_, t, i) in heads if i == a), "(preamble)")
         level = next((l for (l, _, i) in heads if i == a), 0)
         units.append((size, title, a + 1))
-        if (level == 3 and comp_range and comp_range[0] < a < comp_range[1]
-                and size > args.component_limit):
-            rep.add(WARN, "component-too-long", a + 1,
-                    f"'{title}' is {size} bytes (> {args.component_limit}); trim or split by responsibility")
+        if (
+            level == 3
+            and comp_range
+            and comp_range[0] < a < comp_range[1]
+            and size > args.component_limit
+        ):
+            rep.add(
+                WARN,
+                "component-too-long",
+                a + 1,
+                f"'{title}' is {size} bytes (> {args.component_limit}); trim or split by responsibility",
+            )
         if size > args.chunk_limit:
-            rep.add(ERROR, "oversize-unit", a + 1,
-                    f"'{title}' is {size} bytes (> {args.chunk_limit}); cannot be written as one "
-                    "chunk and has no heading to split at. Add subsection headings.")
+            rep.add(
+                ERROR,
+                "oversize-unit",
+                a + 1,
+                f"'{title}' is {size} bytes (> {args.chunk_limit}); cannot be written as one "
+                "chunk and has no heading to split at. Add subsection headings.",
+            )
     total = len(text.encode("utf-8"))
     if args.max_kib and total > args.max_kib * 1024:
-        rep.add(WARN, "oversize-document", 0, f"{total // 1024} KiB exceeds {args.max_kib} KiB; cut volume")
+        rep.add(
+            WARN,
+            "oversize-document",
+            0,
+            f"{total // 1024} KiB exceeds {args.max_kib} KiB; cut volume",
+        )
 
     # ---- code spans: paths, braces, globs, symbols ------------------------
-    spans = [(line_of(m.start()), re.sub(r"\s+", " ", m.group(2)).strip()) for m in SPAN.finditer(masked)]
+    spans = [
+        (line_of(m.start()), re.sub(r"\s+", " ", m.group(2)).strip()) for m in SPAN.finditer(masked)
+    ]
 
     def label_ok(ln):
         return bool(LABEL.search(paragraph(lines, ln - 1)))
@@ -364,13 +440,28 @@ def main(argv=None):
         if not repo.exists(rel):
             if repo.ignored(rel + "/" if dir_token else rel):
                 if not label_ok(ln):
-                    rep.add(ERROR, "unlabeled-generated-path", ln,
-                            f"{rel} is absent from a clean checkout (gitignored); say what produces it")
+                    rep.add(
+                        ERROR,
+                        "unlabeled-generated-path",
+                        ln,
+                        f"{rel} is absent from a clean checkout (gitignored); say what produces it",
+                    )
             else:
                 rep.add(ERROR, "missing-path", ln, rel)
             return
-        if repo.has_git and rel not in repo.files and rel not in repo.dirs and repo.ignored(rel + "/" if dir_token else rel) and not label_ok(ln):
-            rep.add(WARN, "untracked-path-unlabeled", ln, f"{rel} is gitignored; say it is local/generated")
+        if (
+            repo.has_git
+            and rel not in repo.files
+            and rel not in repo.dirs
+            and repo.ignored(rel + "/" if dir_token else rel)
+            and not label_ok(ln)
+        ):
+            rep.add(
+                WARN,
+                "untracked-path-unlabeled",
+                ln,
+                f"{rel} is gitignored; say it is local/generated",
+            )
         isdir = repo.isdir(rel)
         if isdir and not dir_token:
             rep.add(WARN, "dir-without-slash", ln, rel)
@@ -381,12 +472,11 @@ def main(argv=None):
         p = part.strip().rstrip(",;:")
         if not p:
             return
-        if p.startswith("./"):
-            p = p[2:]
+        p = p.removeprefix("./")
         if p.startswith("../") or "/../" in p:
             rep.add(ERROR, "parent-relative-path", ln, p)
             return
-        if (p.startswith("/") or "://" in p or any(c in p for c in "<>$=()")):
+        if p.startswith("/") or "://" in p or any(c in p for c in "<>$=()"):
             return  # route, URL, template or expression, not a repo path
         # globs
         if re.search(r"[*?]", p) and "/" in p and GLOB_SHAPE.match(p):
@@ -411,7 +501,9 @@ def main(argv=None):
         file_like = p.endswith("/") or FILE_EXT.search(last) or last in NOEXT_NAMES
         if multi and not file_like:
             return
-        if not (file_like or repo.is_top(first) or first.startswith(".") or repo.exists(p.rstrip("/"))):
+        if not (
+            file_like or repo.is_top(first) or first.startswith(".") or repo.exists(p.rstrip("/"))
+        ):
             return  # e.g. linux/amd64, application/json
         check_missing(ln, p.rstrip("/"), p.endswith("/"))
 
@@ -424,12 +516,15 @@ def main(argv=None):
         if ABS_WARN.match(tok):
             rep.add(WARN, "absolute-path", ln, tok)
             continue
-        if "::" not in tok and re.search(r"\{[^{}]*,[^{}]*\}", tok) and (
-                "/" in tok or FILE_EXT.search(re.sub(r"\{[^{}]*\}", "", tok))):
+        if (
+            "::" not in tok
+            and re.search(r"\{[^{}]*,[^{}]*\}", tok)
+            and ("/" in tok or FILE_EXT.search(re.sub(r"\{[^{}]*\}", "", tok)))
+        ):
             rep.add(ERROR, "brace-expansion", ln, tok)
             continue
         multi = " " in tok or "," in tok
-        for part in (re.split(r"[\s,;]+", tok) if multi else [tok]):
+        for part in re.split(r"[\s,;]+", tok) if multi else [tok]:
             check_part(ln, part, multi)
         if VERSION_PIN.search(tok) and ln > header_end and not in_disc(ln - 1):
             rep.add(WARN, "version-pin", ln, tok)
@@ -516,11 +611,19 @@ def main(argv=None):
             while j >= 0 and not masked_lines[j].strip():
                 j -= 1
             prev = masked_lines[j] if j >= 0 else ""
-            if (prev and not re.match(r"^\s", prev)
-                    and not re.match(r"^\s*(?:[-*+]|\d+[.)])\s", prev) and not prev.startswith("|")):
+            if (
+                prev
+                and not re.match(r"^\s", prev)
+                and not re.match(r"^\s*(?:[-*+]|\d+[.)])\s", prev)
+                and not prev.startswith("|")
+            ):
                 in_block = True
-                rep.add(WARN, "indented-code-block", i + 1,
-                        "use a fenced ```text or ```mermaid block so the paths in it can be checked")
+                rep.add(
+                    WARN,
+                    "indented-code-block",
+                    i + 1,
+                    "use a fenced ```text or ```mermaid block so the paths in it can be checked",
+                )
 
     for ln, txt in diagrams:
         for m in re.finditer(r"(?<![\w./@:\\-])((?:[\w.@+-]+/)+[\w.@+-]*)", txt):
@@ -537,10 +640,14 @@ def main(argv=None):
     for m in TAG.finditer(masked):
         a = max(masked.rfind(". ", 0, m.start()), masked.rfind("\n\n", 0, m.start()))
         ends = [x for x in (masked.find(". ", m.end()), masked.find("\n\n", m.end())) if x != -1]
-        sent = masked[a + 1:min(ends) if ends else len(masked)]
+        sent = masked[a + 1 : min(ends) if ends else len(masked)]
         if CONFIRM.search(sent):
-            rep.add(WARN, "tag-contradiction", line_of(m.start()),
-                    "a claim tagged " + m.group(0) + " is also said to be confirmed")
+            rep.add(
+                WARN,
+                "tag-contradiction",
+                line_of(m.start()),
+                "a claim tagged " + m.group(0) + " is also said to be confirmed",
+            )
 
     # ---- component bullets: Public surface and Tests ----------------------
     bullets, cur = [], None
@@ -564,11 +671,21 @@ def main(argv=None):
                 if re.fullmatch(r"_\w+", t):
                     rep.add(WARN, "private-in-public-surface", ln, t)
             if len(toks) > 12:
-                rep.add(WARN, "public-surface-long", ln, f"{len(toks)} symbols; keep the few a reader must know")
+                rep.add(
+                    WARN,
+                    "public-surface-long",
+                    ln,
+                    f"{len(toks)} symbols; keep the few a reader must know",
+                )
         elif label == "tests":
             n = sum(1 for t in toks if "/" in t and FILE_EXT.search(t))
             if n > 6:
-                rep.add(WARN, "tests-list-long", ln, f"{n} test files listed; name the directory and a few representative files")
+                rep.add(
+                    WARN,
+                    "tests-list-long",
+                    ln,
+                    f"{n} test files listed; name the directory and a few representative files",
+                )
 
     # ---- discrepancy rows that are not discrepancies ----------------------
     if disc:
@@ -584,7 +701,7 @@ def main(argv=None):
     if not args.partial:
         appb = section("Appendix B: File Index")
         if appb:
-            outside = "\n".join(lines[:appb[0]] + lines[appb[1]:])
+            outside = "\n".join(lines[: appb[0]] + lines[appb[1] :])
             files = []
             for i in range(appb[0] + 1, appb[1]):
                 ln = masked_lines[i]
@@ -603,8 +720,12 @@ def main(argv=None):
             if len(uniq) >= 8:
                 dup = sum(1 for f in uniq if f in outside)
                 if dup / len(uniq) >= 0.7:
-                    rep.add(WARN, "appendix-duplicates-components", appb[0] + 1,
-                            f"{dup} of {len(uniq)} indexed files are already named elsewhere")
+                    rep.add(
+                        WARN,
+                        "appendix-duplicates-components",
+                        appb[0] + 1,
+                        f"{dup} of {len(uniq)} indexed files are already named elsewhere",
+                    )
 
     # ---- prose heuristics (outside fences, code spans, Discrepancies) ----
     seen = {}
@@ -612,13 +733,20 @@ def main(argv=None):
         if not ln.strip() or in_disc(i):
             continue
         prose = re.sub(r"`[^`]*`", " ", ln)
-        for pat, kind in ((PROSE_ID, "prose-identifier"), (MATURITY, "maturity-label"),
-                          (EDITORIAL, "editorial-phrasing"), (JUDGMENT, "quality-judgment"),
-                          (RECOMMEND, "recommendation"), (SPECULATE, "speculation"),
-                          (HISTORY, "history-or-roadmap"), (META, "meta-commentary"),
-                          (METHOD, "method-narration"), (CRITIQUE, "design-critique"),
-                          (DERIVED_COUNT, "derived-count"),
-                          (MEASURED, "measured-figure")):
+        for pat, kind in (
+            (PROSE_ID, "prose-identifier"),
+            (MATURITY, "maturity-label"),
+            (EDITORIAL, "editorial-phrasing"),
+            (JUDGMENT, "quality-judgment"),
+            (RECOMMEND, "recommendation"),
+            (SPECULATE, "speculation"),
+            (HISTORY, "history-or-roadmap"),
+            (META, "meta-commentary"),
+            (METHOD, "method-narration"),
+            (CRITIQUE, "design-critique"),
+            (DERIVED_COUNT, "derived-count"),
+            (MEASURED, "measured-figure"),
+        ):
             m = pat.search(prose)
             if m:
                 rep.add(WARN, kind, i + 1, m.group(0))
@@ -640,8 +768,12 @@ def main(argv=None):
         head = "\n".join(lines[:12])
         mh = re.search(r"\bcommit\s+`[0-9a-f]{7,40}`", head)
         if mh:
-            rep.add(WARN, "header-commit-hash", 1,
-                    "commit hash in the header goes stale on every commit; remove it")
+            rep.add(
+                WARN,
+                "header-commit-hash",
+                1,
+                "commit hash in the header goes stale on every commit; remove it",
+            )
 
         titles = [t for (t, _, _) in sec2]
         lowered = [t.lower() for t in titles]
@@ -654,42 +786,76 @@ def main(argv=None):
             if pos < last_pos:
                 rep.add(WARN, "section-out-of-order", sec2[pos][1] + 1, w)
             last_pos = max(last_pos, pos)
-        for (t, s, e) in sec2:
-            if not any(x.strip() for x in lines[s + 1:e]):
+        for t, s, e in sec2:
+            if not any(x.strip() for x in lines[s + 1 : e]):
                 rep.add(ERROR, "empty-section", s + 1, t)
         comp = section("Components")
         if comp and not any(lvl == 3 and comp[0] < i < comp[1] for (lvl, _, i) in heads):
-            rep.add(WARN, "no-component-subsections", comp[0] + 1, "Components has no ### subsections")
+            rep.add(
+                WARN, "no-component-subsections", comp[0] + 1, "Components has no ### subsections"
+            )
 
-        scope_text = "\n".join(lines[scope[0]:scope[1]]) if scope else ""
-        body_text = "\n".join(l for i, l in enumerate(masked_lines) if not (scope and scope[0] <= i < scope[1]))
+        scope_text = "\n".join(lines[scope[0] : scope[1]]) if scope else ""
+        body_text = "\n".join(
+            l for i, l in enumerate(masked_lines) if not (scope and scope[0] <= i < scope[1])
+        )
         body_tags = set(TAG.findall(body_text))
         scope_tags = set(TAG.findall(scope_text))
         for tag in sorted(scope_tags - body_tags):
-            rep.add(ERROR, "tag-only-in-coverage", scope[0] + 1, f"{tag} appears in Scope and Coverage but nowhere in the body")
+            rep.add(
+                ERROR,
+                "tag-only-in-coverage",
+                scope[0] + 1 if scope else 0,
+                f"{tag} appears in Scope and Coverage but nowhere in the body",
+            )
         for tag in sorted(body_tags - scope_tags):
-            rep.add(WARN, "tag-not-collected", scope[0] + 1 if scope else 0, f"{tag} used in the body but not collected in Scope and Coverage")
-        if scope and re.search(r"(?:marked|tagged) (?:in place|inline)", scope_text, re.I) and not body_tags:
-            rep.add(ERROR, "false-in-place-claim", scope[0] + 1, "Scope claims in-place tags; the body has none")
+            rep.add(
+                WARN,
+                "tag-not-collected",
+                scope[0] + 1 if scope else 0,
+                f"{tag} used in the body but not collected in Scope and Coverage",
+            )
+        if (
+            scope
+            and re.search(r"(?:marked|tagged) (?:in place|inline)", scope_text, re.IGNORECASE)
+            and not body_tags
+        ):
+            rep.add(
+                ERROR,
+                "false-in-place-claim",
+                scope[0] + 1,
+                "Scope claims in-place tags; the body has none",
+            )
 
         if layout and repo.has_git:
-            layout_text = "\n".join(lines[layout[0]:layout[1]])
+            layout_text = "\n".join(lines[layout[0] : layout[1]])
             for d in sorted(repo.top):
                 if f"{d}/" not in layout_text:
-                    rep.add(WARN, "toplevel-dir-missing", layout[0] + 1, f"{d}/ is not in Repository Layout")
+                    rep.add(
+                        WARN,
+                        "toplevel-dir-missing",
+                        layout[0] + 1,
+                        f"{d}/ is not in Repository Layout",
+                    )
         if layout and repo.has_git:
-            outside = "\n".join(lines[:layout[0]] + lines[layout[1]:])
+            outside = "\n".join(lines[: layout[0]] + lines[layout[1] :])
             for d in sorted(repo.top):
                 if f"{d}/" not in outside:
-                    rep.add(WARN, "toplevel-dir-uncovered", layout[0] + 1,
-                            f"{d}/ is in Repository Layout only; no component, scope or skip note mentions it")
+                    rep.add(
+                        WARN,
+                        "toplevel-dir-uncovered",
+                        layout[0] + 1,
+                        f"{d}/ is in Repository Layout only; no component, scope or skip note mentions it",
+                    )
 
     # ---- report ----------------------------------------------------------
     items = sorted(i for i in rep.items if args.from_line == 0 or (i[0] >= args.from_line))
     if args.errors_only:
         items = [i for i in items if i[1] == ERROR]
-    print(f"{args.doc}: {total} bytes, {len(lines)} lines, root {root}"
-          + ("" if repo.has_git else "  (no git: case and ignore checks skipped)"))
+    print(
+        f"{args.doc}: {total} bytes, {len(lines)} lines, root {root}"
+        + ("" if repo.has_git else "  (no git: case and ignore checks skipped)")
+    )
     big = sorted(units, reverse=True)[:5]
     print("largest heading units: " + "; ".join(f"{t} {s}B (line {n})" for s, t, n in big))
     for line, sev, kind, detail in items:

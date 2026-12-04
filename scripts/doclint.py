@@ -21,6 +21,7 @@ Notes
     SHAs on header lines, in Increments/Done, and after "Evidence:"/"commit"; AGENTS.md-style
     docs may not. Override with --sha-ok-sections.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,8 +33,8 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 RULES = {
     "H1": "per-commit status, commit SHAs, test counts",
@@ -69,14 +70,64 @@ HEADER_LINE = re.compile(r"(?i)^\s*(?:[-*]\s+)?\*{0,2}(?:verified against|last u
 STATUS_LINE = re.compile(r"(?i)^\s*(?:[-*]\s+)?\*{0,2}status\b")
 TERMINAL = re.compile(r"(?i)^(done|abandoned|superseded)")
 COMMANDS = {
-    "cargo", "xtask", "git", "rg", "grep", "python", "python3", "pytest", "bash", "sh", "make",
-    "just", "nvcc", "ncu", "nsys", "compute-sanitizer", "cuobjdump", "pip", "npm", "ls", "cat",
-    "diff", "sed", "awk", "echo", "rustc", "rustup", "cmake", "ninja", "docker", "gh", "find",
-    "kill", "pkill", "tee",
+    "cargo",
+    "xtask",
+    "git",
+    "rg",
+    "grep",
+    "python",
+    "python3",
+    "pytest",
+    "bash",
+    "sh",
+    "make",
+    "just",
+    "nvcc",
+    "ncu",
+    "nsys",
+    "compute-sanitizer",
+    "cuobjdump",
+    "pip",
+    "npm",
+    "ls",
+    "cat",
+    "diff",
+    "sed",
+    "awk",
+    "echo",
+    "rustc",
+    "rustup",
+    "cmake",
+    "ninja",
+    "docker",
+    "gh",
+    "find",
+    "kill",
+    "pkill",
+    "tee",
 }
 SHELL_START = ("|", "2>", ">", "&&", "||")
-KNOWN_EXT = {"md", "rs", "toml", "sh", "py", "cu", "cuh", "json", "yml", "yaml", "txt", "h",
-             "hpp", "cpp", "c", "lock", "ptx", "cubin", "cc"}
+KNOWN_EXT = {
+    "md",
+    "rs",
+    "toml",
+    "sh",
+    "py",
+    "cu",
+    "cuh",
+    "json",
+    "yml",
+    "yaml",
+    "txt",
+    "h",
+    "hpp",
+    "cpp",
+    "c",
+    "lock",
+    "ptx",
+    "cubin",
+    "cc",
+}
 
 
 @dataclasses.dataclass
@@ -96,112 +147,304 @@ class Pat:
     msg: str
     on: str = "prose"  # "prose" strips code spans/links/urls; "raw" keeps them
     skip_sec: tuple = ()
-    skip_if: Optional[re.Pattern] = None
-    plan: Optional[bool] = None  # True: plans only, False: non-plans only
-    check: Optional[Callable] = None
+    skip_if: re.Pattern | None = None
+    plan: bool | None = None  # True: plans only, False: non-plans only
+    check: Callable | None = None
 
 
 def P(rule, sev, pattern, msg, cs=False, **kw) -> Pat:
-    return Pat(rule, sev, re.compile(pattern, 0 if cs else re.I), msg, **kw)
+    return Pat(rule, sev, re.compile(pattern, 0 if cs else re.IGNORECASE), msg, **kw)
 
 
-FLAKE_REF = re.compile(r"#\d+|/issues/|docs/(?:research|performance|adr|postmortems|reference|design|guides|runbooks|assets)/")
-NUMW = (r"(?:[3-9]|[1-9]\d+|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
-        r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred)")
-NOUN = (r"(?:tests?|arms?|mutations?|mutants?|fixtures?|records?|entry ?points?|entries|goldens?|"
-        r"cases|legs|kernels|probes?|assertions?|shapes|variants)")
-COUNT = (rf"(?<![\w.#/-])({NUMW})\b(?:[\s-]+(?:`[^`]*`|[\w-]+)){{0,3}}?[\s-]+{NOUN}\b")
+FLAKE_REF = re.compile(
+    r"#\d+|/issues/|docs/(?:research|performance|adr|postmortems|reference|design|guides|runbooks|assets)/"
+)
+NUMW = (
+    r"(?:[3-9]|[1-9]\d+|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
+    r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred)"
+)
+NOUN = (
+    r"(?:tests?|arms?|mutations?|mutants?|fixtures?|records?|entry ?points?|entries|goldens?|"
+    r"cases|legs|kernels|probes?|assertions?|shapes|variants)"
+)
+COUNT = rf"(?<![\w.#/-])({NUMW})\b(?:[\s-]+(?:`[^`]*`|[\w-]+)){{0,3}}?[\s-]+{NOUN}\b"
 EXIT = ("exit criteria",)
 PASS_SKIP = ("exit criteria", "done", "increments", "handoff")
 
 PATS: list[Pat] = [
     # H1 per-commit status
-    P("H1", "error", r"\b(?:last commit|latest commit|in[- ]flight|done\s*/\s*next|commit status)\b",
-      "per-commit status belongs in git log"),
-    P("H1", "error", r"\b(?:\d+|N)\s+(?:tests?|checks?|legs?|cases|assertions?)\s+(?:are\s+|is\s+)?"
-      r"(?:green|pass(?:ing|ed)?|fail(?:ing|ed)?)\b", "test count/status: link the gate command, never quote output"),
+    P(
+        "H1",
+        "error",
+        r"\b(?:last commit|latest commit|in[- ]flight|done\s*/\s*next|commit status)\b",
+        "per-commit status belongs in git log",
+    ),
+    P(
+        "H1",
+        "error",
+        r"\b(?:\d+|N)\s+(?:tests?|checks?|legs?|cases|assertions?)\s+(?:are\s+|is\s+)?"
+        r"(?:green|pass(?:ing|ed)?|fail(?:ing|ed)?)\b",
+        "test count/status: link the gate command, never quote output",
+    ),
     P("H1", "error", r"\b\d+\s*/\s*\d+\s+(?:tests?|checks?|green|passed)\b", "test count"),
-    P("H1", "warn", r"\b(?:tests?|suite|ci|check\.sh|clippy)\s+(?:is\s+|are\s+|now\s+)?(?:green|passing)\b",
-      "pass/fail snapshot (only exit criteria may state this)", skip_sec=PASS_SKIP),
+    P(
+        "H1",
+        "warn",
+        r"\b(?:tests?|suite|ci|check\.sh|clippy)\s+(?:is\s+|are\s+|now\s+)?(?:green|passing)\b",
+        "pass/fail snapshot (only exit criteria may state this)",
+        skip_sec=PASS_SKIP,
+    ),
     # H2 superseded / history
-    P("H2", "error", r"\b(?:superseded|retracted|errata|erratum)\b",
-      "superseded text left in place: delete it and state the current truth", skip_if=STATUS_LINE),
+    P(
+        "H2",
+        "error",
+        r"\b(?:superseded|retracted|errata|erratum)\b",
+        "superseded text left in place: delete it and state the current truth",
+        skip_if=STATUS_LINE,
+    ),
     P("H2", "warn", r"\bcorrected\b", "'corrected' marker: write the current truth once"),
     P("H2", "error", r"~~[^~\n]+~~", "strikethrough", on="raw"),
     P("H2", "error", r"<(?:s|del|strike)>", "strikethrough", on="raw"),
-    P("H2", "error", r"^\s*(?:[-*]\s+)?(?:\*\*)?\[?20\d\d-\d\d-\d\d\]?(?:\*\*)?\s*[:\u2013\u2014-]",
-      "dated directive / log entry", on="raw"),
-    P("H2", "warn", r"\b(?:as of|since|updated|edited|revised)\s+(?:on\s+)?20\d\d-\d\d-\d\d",
-      "dated provenance", skip_if=HEADER_LINE),
+    P(
+        "H2",
+        "error",
+        r"^\s*(?:[-*]\s+)?(?:\*\*)?\[?20\d\d-\d\d-\d\d\]?(?:\*\*)?\s*[:\u2013\u2014-]",
+        "dated directive / log entry",
+        on="raw",
+    ),
+    P(
+        "H2",
+        "warn",
+        r"\b(?:as of|since|updated|edited|revised)\s+(?:on\s+)?20\d\d-\d\d-\d\d",
+        "dated provenance",
+        skip_if=HEADER_LINE,
+    ),
     P("H2", "warn", r"\((?:milestone|phase|stage|sprint)\s+\w+\)", "milestone as provenance"),
     # H3 narrative
-    P("H3", "error", r"\b(?:my|our)\s+(?:bug|mistake|fault|error|confusion)\b", "first-person confession"),
+    P(
+        "H3",
+        "error",
+        r"\b(?:my|our)\s+(?:bug|mistake|fault|error|confusion)\b",
+        "first-person confession",
+    ),
     P("H3", "error", r"\battempt\s+(?:#?\d+|one|two|three|four)\b", "attempt chronicle"),
     P("H3", "error", r"\b(?:first|then|next|finally),?\s+(?:I|we)\b", "narrative sequence"),
-    P("H3", "error", r"\bI\s+(?:tried|thought|assumed|realized|realised|noticed|found|fixed|broke|forgot|"
-      r"misread|missed|was wrong|wrongly|mistakenly)\b", "first-person narrative"),
-    P("H3", "warn", r"\bwe\s+(?:tried|thought|assumed|realized|noticed|discovered|broke)\b", "narrative"),
-    P("H3", "warn", r"\b(?:turned out|it turns out|in hindsight|oops|my bad|sorry|apologi[sz]e)\b", "narrative"),
-    P("H3", "error", r"\b(?:this|that|last|earlier|previous)\s+session\b|\bsession window\b|\bat the operator'?s "
-      r"direction\b|\bas discussed\b|\bearlier today\b", "session/tooling anecdote: put it in the commit message"),
-    P("H3", "warn", r"\b(?:defect|bug|corruption)\b[^.\n]*\b(?:shows? as|showed|manifest\w*|turned out|was caused by|caused by)\b|"
-      r"\bregress(?:ed|ion)\s+(?:was|introduced)\b",
-      "bug narrative: commit message + a regression test named for the property"),
-    P("H3", "warn", r"\bhypothes[ie]s\b[^.\n]*\b(?:rejected|refuted|ruled out|disproved|was wrong)\b",
-      "rejected-hypothesis chronicle"),
+    P(
+        "H3",
+        "error",
+        r"\bI\s+(?:tried|thought|assumed|realized|realised|noticed|found|fixed|broke|forgot|"
+        r"misread|missed|was wrong|wrongly|mistakenly)\b",
+        "first-person narrative",
+    ),
+    P(
+        "H3",
+        "warn",
+        r"\bwe\s+(?:tried|thought|assumed|realized|noticed|discovered|broke)\b",
+        "narrative",
+    ),
+    P(
+        "H3",
+        "warn",
+        r"\b(?:turned out|it turns out|in hindsight|oops|my bad|sorry|apologi[sz]e)\b",
+        "narrative",
+    ),
+    P(
+        "H3",
+        "error",
+        r"\b(?:this|that|last|earlier|previous)\s+session\b|\bsession window\b|\bat the operator'?s "
+        r"direction\b|\bas discussed\b|\bearlier today\b",
+        "session/tooling anecdote: put it in the commit message",
+    ),
+    P(
+        "H3",
+        "warn",
+        r"\b(?:defect|bug|corruption)\b[^.\n]*\b(?:shows? as|showed|manifest\w*|turned out|was caused by|caused by)\b|"
+        r"\bregress(?:ed|ion)\s+(?:was|introduced)\b",
+        "bug narrative: commit message + a regression test named for the property",
+    ),
+    P(
+        "H3",
+        "warn",
+        r"\bhypothes[ie]s\b[^.\n]*\b(?:rejected|refuted|ruled out|disproved|was wrong)\b",
+        "rejected-hypothesis chronicle",
+    ),
     # H4 measurement logs (raw: figures hide in backticks)
-    P("H4", "error", r"(?<![\w.])[-+~\u2248<>]?\d+(?:\.\d+)?\s?%", "measurement figure (percent)",
-      on="raw", skip_sec=EXIT),
-    P("H4", "error", r"(?<![\w.])\d+(?:\.\d+)?[eE][-+]?\d+(?![\w.])", "measurement figure (sci. notation)", on="raw"),
-    P("H4", "error", r"(?<![\w.])\d+(?:\.\d+)?[\s-]?(?:ms|\u00b5s|\u03bcs|us|ns|GB/s|GiB/s|TB/s|MB/s|TFLOPS|"
-      r"GFLOPS|tok/s|tokens/s|it/s|ulps?)\b", "timing/throughput/error figure", on="raw", skip_sec=EXIT),
-    P("H4", "warn", r"(?<![\w.])\d+(?:\.\d+)?\s?[x\u00d7](?:\s+(?:slower|faster|speedup))?(?![\w])",
-      "ratio figure", on="raw", skip_sec=EXIT),
-    P("H4", "warn", COUNT, "inventory count (arms/mutations/records/...): name the thing, not how many", on="raw"),
-    P("H4", "warn", r"\b(?:max|mean|rel(?:ative)?|abs(?:olute)?)[ _-]?(?:abs|rel|err(?:or)?|diff)\b", "error ratio"),
-    P("H4", "warn", r"\bmutation (?:ledger|log|table)\b|\bmutants? (?:killed|survived)\b|\bfixture inventory\b",
-      "ledger/inventory"),
-    P("H4", "warn", r"\b(?:profiler|ncu|nsight)\s+(?:table|output|dump|counters?|numbers?)\b", "profiler output"),
-    P("H4", "warn", r"(?<![\w/.-])(?:flak(?:e|es|y|iness)|intermittent(?:ly)?|sporadic|nondetermin\w+)(?![\w/]|\.\w)",
-      "flake sighting: link an issue or a docs/research/ file", skip_if=FLAKE_REF),
+    P(
+        "H4",
+        "error",
+        r"(?<![\w.])[-+~\u2248<>]?\d+(?:\.\d+)?\s?%",
+        "measurement figure (percent)",
+        on="raw",
+        skip_sec=EXIT,
+    ),
+    P(
+        "H4",
+        "error",
+        r"(?<![\w.])\d+(?:\.\d+)?[eE][-+]?\d+(?![\w.])",
+        "measurement figure (sci. notation)",
+        on="raw",
+    ),
+    P(
+        "H4",
+        "error",
+        r"(?<![\w.])\d+(?:\.\d+)?[\s-]?(?:ms|\u00b5s|\u03bcs|us|ns|GB/s|GiB/s|TB/s|MB/s|TFLOPS|"
+        r"GFLOPS|tok/s|tokens/s|it/s|ulps?)\b",
+        "timing/throughput/error figure",
+        on="raw",
+        skip_sec=EXIT,
+    ),
+    P(
+        "H4",
+        "warn",
+        r"(?<![\w.])\d+(?:\.\d+)?\s?[x\u00d7](?:\s+(?:slower|faster|speedup))?(?![\w])",
+        "ratio figure",
+        on="raw",
+        skip_sec=EXIT,
+    ),
+    P(
+        "H4",
+        "warn",
+        COUNT,
+        "inventory count (arms/mutations/records/...): name the thing, not how many",
+        on="raw",
+    ),
+    P(
+        "H4",
+        "warn",
+        r"\b(?:max|mean|rel(?:ative)?|abs(?:olute)?)[ _-]?(?:abs|rel|err(?:or)?|diff)\b",
+        "error ratio",
+    ),
+    P(
+        "H4",
+        "warn",
+        r"\bmutation (?:ledger|log|table)\b|\bmutants? (?:killed|survived)\b|\bfixture inventory\b",
+        "ledger/inventory",
+    ),
+    P(
+        "H4",
+        "warn",
+        r"\b(?:profiler|ncu|nsight)\s+(?:table|output|dump|counters?|numbers?)\b",
+        "profiler output",
+    ),
+    P(
+        "H4",
+        "warn",
+        r"(?<![\w/.-])(?:flak(?:e|es|y|iness)|intermittent(?:ly)?|sporadic|nondetermin\w+)(?![\w/]|\.\w)",
+        "flake sighting: link an issue or a docs/research/ file",
+        skip_if=FLAKE_REF,
+    ),
     # H5 kernel-level spec
-    P("H5", "error", r"(?<![\w/.-])[\w./-]*[\w-]\.(?:cuh|cu|cpp|cc|hpp|h|c)(?::|#L)\d+(?:[-,:]\d+)*",
-      "upstream file:line citation: doc comment on the kernel instead", on="raw"),
-    P("H5", "warn", r"(?<![\w/.-])[\w./-]*[\w-]\.(?:rs|py|md|toml|sh):\d+", "file:line goes stale: point at the file",
-      on="raw"),
-    P("H5", "error", r"\b(?:mma\.sync|ldmatrix|cp\.async|wgmma|tcgen05|ld\.shared|st\.shared|bar\.sync|"
-      r"shfl\.sync|cvt\.rn|ld\.global|st\.global|prmt|lop3)\b[\w.]*", "PTX operand-level spec", on="raw"),
-    P("H5", "error", r"\b[a-z]\w*(?:\.\w+)+\.(?:[bfsu]\d+|bf16|tf32)(?:x\d)?\b",
-      "PTX instruction (dotted mnemonic with type suffix)", on="raw"),
+    P(
+        "H5",
+        "error",
+        r"(?<![\w/.-])[\w./-]*[\w-]\.(?:cuh|cu|cpp|cc|hpp|h|c)(?::|#L)\d+(?:[-,:]\d+)*",
+        "upstream file:line citation: doc comment on the kernel instead",
+        on="raw",
+    ),
+    P(
+        "H5",
+        "warn",
+        r"(?<![\w/.-])[\w./-]*[\w-]\.(?:rs|py|md|toml|sh):\d+",
+        "file:line goes stale: point at the file",
+        on="raw",
+    ),
+    P(
+        "H5",
+        "error",
+        r"\b(?:mma\.sync|ldmatrix|cp\.async|wgmma|tcgen05|ld\.shared|st\.shared|bar\.sync|"
+        r"shfl\.sync|cvt\.rn|ld\.global|st\.global|prmt|lop3)\b[\w.]*",
+        "PTX operand-level spec",
+        on="raw",
+    ),
+    P(
+        "H5",
+        "error",
+        r"\b[a-z]\w*(?:\.\w+)+\.(?:[bfsu]\d+|bf16|tf32)(?:x\d)?\b",
+        "PTX instruction (dotted mnemonic with type suffix)",
+        on="raw",
+    ),
     P("H5", "error", r"\bm\d+n\d+k\d+\b", "MMA shape / fragment spec", on="raw"),
-    P("H5", "warn", r"\bcp_async\w*\b|\bFULL_MASK\b|\b0x[0-9a-f]{8}\b", "kernel constant / mask literal", on="raw"),
-    P("H5", "warn", r"\b(?:swizzles?|fragment (?:map|layout)s?|bank conflicts?|reduction order|summation order|"
-      r"accumulation order)\b", "kernel-level spec"),
+    P(
+        "H5",
+        "warn",
+        r"\bcp_async\w*\b|\bFULL_MASK\b|\b0x[0-9a-f]{8}\b",
+        "kernel constant / mask literal",
+        on="raw",
+    ),
+    P(
+        "H5",
+        "warn",
+        r"\b(?:swizzles?|fragment (?:map|layout)s?|bank conflicts?|reduction order|summation order|"
+        r"accumulation order)\b",
+        "kernel-level spec",
+    ),
     P("H5", "warn", r"\bmul_add\b|\bfma\w*\b", "operand/reduction detail"),
-    P("H5", "warn", r"\b(?:smem|shared[- ]memory|registers?|regs|occupancy|spills?)\b[^.|\n]*?\b\d+\b"
-      r"|\b\d+\b[^.|\n]*?\b(?:smem|shared[- ]memory|registers?|regs)\b", "register / shared-memory count"),
+    P(
+        "H5",
+        "warn",
+        r"\b(?:smem|shared[- ]memory|registers?|regs|occupancy|spills?)\b[^.|\n]*?\b\d+\b"
+        r"|\b\d+\b[^.|\n]*?\b(?:smem|shared[- ]memory|registers?|regs)\b",
+        "register / shared-memory count",
+    ),
     # H6 research
-    P("H6", "warn", r"\b(?:arxiv|et al\.?|literature review|whitepaper|blog post)\b|\bthe paper\b",
-      "external research: keep a one-line decision and a pointer to docs/research or an issue"),
+    P(
+        "H6",
+        "warn",
+        r"\b(?:arxiv|et al\.?|literature review|whitepaper|blog post)\b|\bthe paper\b",
+        "external research: keep a one-line decision and a pointer to docs/research or an issue",
+    ),
     # H7 environment
-    P("H7", "error", r"(?<![\w./:~-])/(?:home|Users|mnt|opt|usr|var|tmp|root|data|workspace|srv|etc|nix|run)/"
-      r"[\w.@+-]+(?:/[\w.@+-]*)*", "absolute path of this machine", on="raw", cs=True),
+    P(
+        "H7",
+        "error",
+        r"(?<![\w./:~-])/(?:home|Users|mnt|opt|usr|var|tmp|root|data|workspace|srv|etc|nix|run)/"
+        r"[\w.@+-]+(?:/[\w.@+-]*)*",
+        "absolute path of this machine",
+        on="raw",
+        cs=True,
+    ),
     P("H7", "error", r"(?<![\w])[A-Za-z]:\\[\w\\.-]+", "absolute Windows path", on="raw"),
     P("H7", "warn", r"(?<![\w.])~/[\w.-]+", "home-relative path", on="raw"),
-    P("H7", "warn", r"\b(?:driver|cuda(?: toolkit)?|nvcc|cudnn|nccl|rustc|cargo|ptxas|ncu|nsight|gcc|clang|"
-      r"llvm|python)\b[ \t:=@-]*v?\d+(?:\.\d+)+", "toolchain/driver version: xtask doctor / docs/build-toolchain.md",
-      on="raw"),
-    P("H7", "warn", r"\b\d+(?:\.\d+)?\s?(?:GB|GiB|TB|MB)\s+(?:free|available|left|used)\b|\bdisk (?:space|usage|full)\b",
-      "disk snapshot"),
-    P("H7", "warn", r"\b(?:this|my) (?:machine|box|host|workstation|laptop|dev box|node)\b", "environment snapshot", check=lambda m: bool(re.search(r"\d", m.string))),
+    P(
+        "H7",
+        "warn",
+        r"\b(?:driver|cuda(?: toolkit)?|nvcc|cudnn|nccl|rustc|cargo|ptxas|ncu|nsight|gcc|clang|"
+        r"llvm|python)\b[ \t:=@-]*v?\d+(?:\.\d+)+",
+        "toolchain/driver version: xtask doctor / docs/build-toolchain.md",
+        on="raw",
+    ),
+    P(
+        "H7",
+        "warn",
+        r"\b\d+(?:\.\d+)?\s?(?:GB|GiB|TB|MB)\s+(?:free|available|left|used)\b|\bdisk (?:space|usage|full)\b",
+        "disk snapshot",
+    ),
+    P(
+        "H7",
+        "warn",
+        r"\b(?:this|my) (?:machine|box|host|workstation|laptop|dev box|node)\b",
+        "environment snapshot",
+        check=lambda m: bool(re.search(r"\d", m.string)),
+    ),
     # S1 secrets
-    P("S1", "error", r"\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|"
-      r"\bxox[bp]-[\w-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----", "secret", on="raw", cs=True),
+    P(
+        "S1",
+        "error",
+        r"\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|"
+        r"\bxox[bp]-[\w-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----",
+        "secret",
+        on="raw",
+        cs=True,
+    ),
     P("S1", "warn", r"[\w.+-]+@[\w-]+\.[\w.-]+", "email address (personal data)", on="raw"),
 ]
 
 HEAD_RULES = [  # (rule, severity, regex): forbidden section kinds
-    ("H2", "error", r"\b(?:changelog|change log|history|log|timeline|diary|journal|worklog|work log|errata)\b"),
+    (
+        "H2",
+        "error",
+        r"\b(?:changelog|change log|history|log|timeline|diary|journal|worklog|work log|errata)\b",
+    ),
     ("H6", "error", r"\b(?:investigations?|research|session notes|scratch|notebook)\b"),
     ("H4", "error", r"\b(?:benchmarks?|measurements?)\b"),
     ("H4", "warn", r"\b(?:results|findings)\b"),
@@ -210,14 +453,16 @@ HEAD_RULES = [  # (rule, severity, regex): forbidden section kinds
 ALLOW_SPAN = [
     re.compile(r"^\[[a-z][\w -]*\]$"),  # [hypothesis], [provisional]
     re.compile(r"^/[\w.{}:-]+(?:/[\w.{}:-]+)*/?$"),  # API routes
-    re.compile(r"^[~\u2248<>=]*\s*-?\d[\d.,]*\s*(?:%|[a-zA-Z\u00b5/]{1,6})?$"),  # bare figure: H4 owns it
+    re.compile(
+        r"^[~\u2248<>=]*\s*-?\d[\d.,]*\s*(?:%|[a-zA-Z\u00b5/]{1,6})?$"
+    ),  # bare figure: H4 owns it
     re.compile(r"^<[^<>]+>$"),
     re.compile(r"^[\w.@+*-]+(?:/[\w.@+*{},-]+)*/?(?::\d+(?:[-,:]\d+)*)?$"),
     re.compile(r"^[\w:.*-]+(?:\(\))?$"),
     re.compile(r"^\w+=[\w.:/-]+$"),
-    re.compile(r"^#!?\[[\w:]+(?:\([^)]*\))?\]$"),        # attributes: #[repr(C)]
-    re.compile(r"^&(?:'\w+\s+)?(?:mut\s+)?[\w:]+$"),     # reference types: &str
-    re.compile(r"^[\w .-]+ <[^<>@\s]+@[^<>\s]+>$"),      # "Name <email>" identity
+    re.compile(r"^#!?\[[\w:]+(?:\([^)]*\))?\]$"),  # attributes: #[repr(C)]
+    re.compile(r"^&(?:'\w+\s+)?(?:mut\s+)?[\w:]+$"),  # reference types: &str
+    re.compile(r"^[\w .-]+ <[^<>@\s]+@[^<>\s]+>$"),  # "Name <email>" identity
 ]
 CODEISH = re.compile(r"[=+*/\[\]{}();<>&|^%]|\w\.\w+\(")
 ID_RX = re.compile(r"^(?:\*\*)?`?([A-Z]{1,4}-?\d+[a-z]?|\d+)`?(?:\*\*)?[.:)]?$")
@@ -235,7 +480,7 @@ class Doc:
         self.fences: list[tuple[int, int]] = []
         self.findings: list[Finding] = []
         self._prose: dict[int, str] = {}
-        skip_re = re.compile(args.skip_section, re.I) if args.skip_section else None
+        skip_re = re.compile(args.skip_section, re.IGNORECASE) if args.skip_section else None
         in_f, f_start, cur, skip_lvl = None, 0, "", None
         for i, l in enumerate(self.lines):
             m = FENCE.match(l)
@@ -293,7 +538,9 @@ class Doc:
                 if len(blk) >= 2 and SEP.match(blk[1]):
                     hdr = [c.strip().lower() for c in split_row(blk[0])]
                     rows = [(i + 2 + k, split_row(r)) for k, r in enumerate(blk[2:])]
-                    out.append(dataclasses.make_dataclass("T", ["start", "header", "rows"])(i, hdr, rows))
+                    out.append(
+                        dataclasses.make_dataclass("T", ["start", "header", "rows"])(i, hdr, rows)
+                    )
                 i = j
             else:
                 i += 1
@@ -307,8 +554,13 @@ class Doc:
                 continue
             if BULLET.match(self.lines[i]):
                 j = i + 1
-                while (j < n and self.ok(j) and self.lines[j].strip() and not BULLET.match(self.lines[j])
-                       and self.lines[j][:1] in " \t"):
+                while (
+                    j < n
+                    and self.ok(j)
+                    and self.lines[j].strip()
+                    and not BULLET.match(self.lines[j])
+                    and self.lines[j][:1] in " \t"
+                ):
                     j += 1
                 out.append((i, j - 1, " ".join(x.strip() for x in self.lines[i:j])))
                 i = j
@@ -331,7 +583,7 @@ class Ctx:
     root: Path
     files: set
     dirs: set
-    head: Optional[str]
+    head: str | None
     git: bool
     args: argparse.Namespace
 
@@ -362,7 +614,9 @@ SHA_CONTEXT = re.compile(r"(?i)(?:evidence:|verified by:?|commit)\s*`?$")
 
 def check_shas(doc: Doc):
     ok_secs = doc.args.sha_ok_sections
-    if ok_secs is None:  # guide s5/s6 template evidence refs as `commit <sha>`; AGENTS.md-style docs get none
+    if (
+        ok_secs is None
+    ):  # guide s5/s6 template evidence refs as `commit <sha>`; AGENTS.md-style docs get none
         ok_secs = ["increments", "done"] if doc.plan else []
     for i in range(len(doc.lines)):
         if not doc.ok(i) or HEADER_LINE.search(doc.lines[i]):
@@ -373,9 +627,14 @@ def check_shas(doc: Doc):
             t = m.group(0)
             if not (re.search(r"\d", t) and re.search(r"[a-f]", t)):
                 continue
-            if doc.plan and SHA_CONTEXT.search(doc.lines[i][:m.start()]):
+            if doc.plan and SHA_CONTEXT.search(doc.lines[i][: m.start()]):
                 continue  # explicit evidence pointer: "Evidence: <sha>" / "commit <sha>"
-            doc.add(i, "H1", "error", f"commit SHA outside the header/evidence refs (Increments, Done, 'Evidence:'): {t}")
+            doc.add(
+                i,
+                "H1",
+                "error",
+                f"commit SHA outside the header/evidence refs (Increments, Done, 'Evidence:'): {t}",
+            )
 
 
 def check_headings(doc: Doc):
@@ -383,7 +642,7 @@ def check_headings(doc: Doc):
         if doc.skip[i]:
             continue
         for rule, sev, rx in HEAD_RULES:
-            if re.search(rx, text, re.I):
+            if re.search(rx, text, re.IGNORECASE):
                 doc.add(i, rule, sev, f'forbidden section kind: "{text}"')
                 break
     seen: dict[str, int] = {}
@@ -397,7 +656,7 @@ def check_headings(doc: Doc):
     lines_seen: dict[str, int] = {}
     for i in range(len(doc.lines)):
         l = doc.lines[i].strip()
-        if not doc.ok(i) or len(l) < 30 or l.startswith("|") or l.startswith("#"):
+        if not doc.ok(i) or len(l) < 30 or l.startswith(("|", "#")):
             continue
         if l in lines_seen:
             doc.add(i, "H9", "warn", f"line duplicates line {lines_seen[l] + 1}")
@@ -414,11 +673,19 @@ def check_code_spans(doc: Doc):
             if len(s) < 3 or any(a.match(s) for a in ALLOW_SPAN):
                 continue
             tok = s.split()[0]
-            if tok in COMMANDS or tok.startswith(("./", "../", "-") + SHELL_START) or ("/" in tok and not CODEISH.search(tok[1:])
-                                                                          and " " in s):
+            if (
+                tok in COMMANDS
+                or tok.startswith(("./", "../", "-") + SHELL_START)
+                or ("/" in tok and not CODEISH.search(tok[1:]) and " " in s)
+            ):
                 continue
             if CODEISH.search(s):
-                doc.add(i, "H5", "warn", f"quoted code/expression (use a doc comment + pointer): `{s[:40]}`")
+                doc.add(
+                    i,
+                    "H5",
+                    "warn",
+                    f"quoted code/expression (use a doc comment + pointer): `{s[:40]}`",
+                )
 
 
 def check_fences(doc: Doc):
@@ -426,11 +693,18 @@ def check_fences(doc: Doc):
         if doc.skip[a]:
             continue
         if b - a - 1 > doc.args.max_fence:
-            doc.add(a, "H5", "warn", f"fenced block of {b - a - 1} lines: link instead of pasting code/logs")
+            doc.add(
+                a,
+                "H5",
+                "warn",
+                f"fenced block of {b - a - 1} lines: link instead of pasting code/logs",
+            )
 
 
-NUMCELL = re.compile(r"^[~\u2248<>]?\s*-?\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?\s*"
-                     r"(?:%|ms|\u00b5s|us|ns|x|\u00d7|GB/s|TB/s|ulps?|tok/s)?$")
+NUMCELL = re.compile(
+    r"^[~\u2248<>]?\s*-?\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?\s*"
+    r"(?:%|ms|\u00b5s|us|ns|x|\u00d7|GB/s|TB/s|ulps?|tok/s)?$"
+)
 
 
 def check_numeric_tables(doc: Doc):
@@ -441,7 +715,12 @@ def check_numeric_tables(doc: Doc):
             if len(nums) >= 2:
                 num_rows += 1
         if num_rows >= 3:
-            doc.add(t.start, "H4", "warn", f"numeric table ({num_rows} rows): measurement logs go to docs/performance/")
+            doc.add(
+                t.start,
+                "H4",
+                "warn",
+                f"numeric table ({num_rows} rows): measurement logs go to docs/performance/",
+            )
 
 
 def check_long_items(doc: Doc):
@@ -451,7 +730,12 @@ def check_long_items(doc: Doc):
         limit = 80 if re.search(r"decisions|rejected|done", doc.sec[a]) else 150
         words = len(text.split())
         if words > limit:
-            doc.add(a, "H6", "warn", f"{words}-word entry (> {limit}): one line + pointer; notes go to docs/research/")
+            doc.add(
+                a,
+                "H6",
+                "warn",
+                f"{words}-word entry (> {limit}): one line + pointer; notes go to docs/research/",
+            )
 
 
 def check_urls(doc: Doc):
@@ -462,7 +746,12 @@ def check_urls(doc: Doc):
             u = m.group(0)
             if "/issues/" in u or "/pull/" in u or any(d in u for d in doc.args.allow_domain):
                 continue
-            doc.add(i, "H6", "warn", f"external link (research belongs in docs/research/ or an issue): {u[:60]}")
+            doc.add(
+                i,
+                "H6",
+                "warn",
+                f"external link (research belongs in docs/research/ or an issue): {u[:60]}",
+            )
 
 
 def check_milestones(doc: Doc):
@@ -475,18 +764,22 @@ def check_milestones(doc: Doc):
                 doc.add(i, "H2", "warn", f"milestone ID as provenance: {m.group(0)}")
 
 
-NG_ALLOWED_CUE = re.compile(r"(?i)\b(?:other than|except|only|allowed|supported|beyond|besides|apart from)\b")
+NG_ALLOWED_CUE = re.compile(
+    r"(?i)\b(?:other than|except|only|allowed|supported|beyond|besides|apart from)\b"
+)
 
 
 def check_nongoals(doc: Doc):
     region: set[int] = set()
     found = False
     for i, lvl, text in doc.heads:
-        if doc.skip[i] or not re.search(r"non-?goals?", text, re.I):
+        if doc.skip[i] or not re.search(r"non-?goals?", text, re.IGNORECASE):
             continue
         found = True
         j = i + 1
-        while j < len(doc.lines) and not (HEAD.match(doc.lines[j]) and len(HEAD.match(doc.lines[j]).group(1)) <= lvl):
+        while j < len(doc.lines) and not (
+            (m := HEAD.match(doc.lines[j])) and len(m.group(1)) <= lvl
+        ):
             region.add(j)
             j += 1
     items = doc.items()
@@ -495,7 +788,12 @@ def check_nongoals(doc: Doc):
             found = True
             region.update(range(a, b + 1))
     if not found:
-        doc.add(0, "H8", "warn", "no explicit Non-goals list (needed to judge 'work outside the non-goals')")
+        doc.add(
+            0,
+            "H8",
+            "warn",
+            "no explicit Non-goals list (needed to judge 'work outside the non-goals')",
+        )
         return
     toks = set()
     for a, _b, text in items:
@@ -532,9 +830,19 @@ def check_ids_and_owners(doc: Doc):
                 seen[v] = idx
                 if not v.isdigit():
                     sites.setdefault(v, []).append(idx)
-        kinds = {("#" if v.isdigit() else re.match(r"[A-Z]+", v).group(0)) for _, v in first}
+        kinds = set()
+        for _, v in first:
+            if v.isdigit():
+                kinds.add("#")
+            elif m := re.match(r"[A-Z]+", v):
+                kinds.add(m.group(0))
         if len(kinds) > 1:
-            doc.add(first[0][0], "H9", "error", "two numbering schemes in one table: " + ", ".join(sorted(kinds)))
+            doc.add(
+                first[0][0],
+                "H9",
+                "error",
+                "two numbering schemes in one table: " + ", ".join(sorted(kinds)),
+            )
         owner = [k for k, h in enumerate(t.header) if "owner" in h]
         if owner and re.search(r"open|risk", doc.sec[t.start]):
             for idx, cells in t.rows:
@@ -546,16 +854,21 @@ def check_ids_and_owners(doc: Doc):
     for i in range(len(doc.lines)):
         if not doc.ok(i):
             continue
-        m = (re.match(r"^#{2,6}\s+\**`?([A-Z]{1,4}-?\d+[a-z]?)\b", doc.lines[i])
-             or re.match(r"^\s*[-*]\s+\*\*`?([A-Z]{1,4}-?\d+[a-z]?)\b", doc.lines[i]))
+        m = re.match(r"^#{2,6}\s+\**`?([A-Z]{1,4}-?\d+[a-z]?)\b", doc.lines[i]) or re.match(
+            r"^\s*[-*]\s+\*\*`?([A-Z]{1,4}-?\d+[a-z]?)\b", doc.lines[i]
+        )
         if m:
             sites.setdefault(m.group(1), []).append(i)
     for v, ss in sites.items():
         for idx in ss[1:]:
             if idx not in flagged:
                 doc.add(idx, "H9", "error", f"duplicate ID {v} (first defined at line {ss[0] + 1})")
-    open_rx = re.compile(r"(?i)\b(?:open decision|tbd|to be decided|undecided|decide later|unresolved|needs? a decision)\b")
-    owner_rx = re.compile(r"(?i)\b(?:owner|owned by|assigned to|decide by)\b|@\w+|\bissue\b|#\d+|/issues/")
+    open_rx = re.compile(
+        r"(?i)\b(?:open decision|tbd|to be decided|undecided|decide later|unresolved|needs? a decision)\b"
+    )
+    owner_rx = re.compile(
+        r"(?i)\b(?:owner|owned by|assigned to|decide by)\b|@\w+|\bissue\b|#\d+|/issues/"
+    )
     for a, _b, text in doc.items():
         if HEAD.match(doc.lines[a]):
             continue
@@ -564,16 +877,20 @@ def check_ids_and_owners(doc: Doc):
 
 
 # --------------------------------------------------------------------------- pointers (P4) and git (P3)
-def as_path(s: str) -> Optional[str]:
+def as_path(s: str) -> str | None:
     s = s.strip()
-    if not s or " " in s or re.match(r"^[a-z]+://", s) or s.startswith(("#", "mailto:", "/", "~", "-")):
+    if (
+        not s
+        or " " in s
+        or re.match(r"^[a-z]+://", s)
+        or s.startswith(("#", "mailto:", "/", "~", "-"))
+    ):
         return None
     s = re.sub(r"#.*$", "", s)
     s = re.sub(r":\d+(?:[-,:]\d+)*$", "", s)
     if re.search(r"[<>*{}$|?\\\"'=,;()\[\]]", s) or "::" in s or not s:
         return None
-    if s.startswith("./"):
-        s = s[2:]
+    s = s.removeprefix("./")
     ext = re.search(r"\.([A-Za-z][A-Za-z0-9]{0,4})$", s)
     if "/" in s:
         return s.rstrip("/") if (ext or s.endswith("/")) else None
@@ -627,7 +944,13 @@ def check_pointers(doc: Doc, ctx: Ctx):
 
 def git(ctx_root: Path, *a: str) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", "-C", str(ctx_root), *a], capture_output=True, text=True, timeout=30)
+        r = subprocess.run(
+            ["git", "-C", str(ctx_root), *a],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
         return r.returncode, r.stdout.strip()
     except Exception:
         return 127, ""
@@ -641,20 +964,35 @@ def check_verified_against(doc: Doc, ctx: Ctx):
     all is reported, as a warning (a shallow clone or rewritten history cannot tell a fabricated hash
     from a missing one, so it is not an error), and the enumeration-of-legs smell stays.
     """
-    idx = [i for i in range(len(doc.lines)) if doc.ok(i) and re.match(
-        r"(?i)^\s*(?:[-*]\s+)?\*{0,2}verified against:?\*{0,2}:?", doc.lines[i])]
+    idx = [
+        i
+        for i in range(len(doc.lines))
+        if doc.ok(i)
+        and re.match(r"(?i)^\s*(?:[-*]\s+)?\*{0,2}verified against:?\*{0,2}:?", doc.lines[i])
+    ]
     if not idx:
         return
     i = idx[0]
-    val = re.sub(r"(?i)^\s*(?:[-*]\s+)?\*{0,2}verified against:?\*{0,2}:?", "", doc.lines[i]).strip()
+    val = re.sub(
+        r"(?i)^\s*(?:[-*]\s+)?\*{0,2}verified against:?\*{0,2}:?", "", doc.lines[i]
+    ).strip()
     if len(val) > 240 or val.count(";") >= 2 or val.count(",") >= 4:
-        doc.add(i, "P3", "warn", "Verified against enumerates legs: one version + the gate command is enough")
+        doc.add(
+            i,
+            "P3",
+            "warn",
+            "Verified against enumerates legs: one version + the gate command is enough",
+        )
     if not ctx.git or not ctx.head:
         return
     _, shallow = git(ctx.root, "rev-parse", "--is-shallow-repository")
     if shallow == "true":
         return
-    for sha in (t for t in re.findall(r"(?<![\w/.-])[0-9a-f]{7,40}(?![\w/-]|\.\w)", val) if re.search(r"\d", t)):
+    for sha in (
+        t
+        for t in re.findall(r"(?<![\w/.-])[0-9a-f]{7,40}(?![\w/-]|\.\w)", val)
+        if re.search(r"\d", t)
+    ):
         rc, _ = git(ctx.root, "cat-file", "-e", f"{sha}^{{commit}}")
         if rc != 0:
             doc.add(i, "P3", "warn", f"{sha} does not resolve to a commit")
@@ -662,14 +1000,24 @@ def check_verified_against(doc: Doc, ctx: Ctx):
 
 # --------------------------------------------------------------------------- plan-guide rules
 HDR_KEYS = ("status", "last updated", "verified against", "goal in one line")
-STATUS_OK = re.compile(r"(?i)^(not started|in progress|blocked|needs-replan|done|abandoned|superseded by\b)")
+STATUS_OK = re.compile(
+    r"(?i)^(not started|in progress|blocked|needs-replan|done|abandoned|superseded by\b)"
+)
 NEXT_LABELS = ("start at", "done when", "watch out for", "reconsider if")
-EXPL_LABELS = ("hypotheses", "cheapest experiment", "what would change my mind", "time-box", "start at")
+EXPL_LABELS = (
+    "hypotheses",
+    "cheapest experiment",
+    "what would change my mind",
+    "time-box",
+    "start at",
+)
 
 
 def is_done_cell(c: str) -> bool:
     c = c.lower()
-    return bool(re.match(r"\W*done\b", c)) and not re.search(r"unmeasured|partial|except|\bbut\b|\bnot\b", c)
+    return bool(re.match(r"\W*done\b", c)) and not re.search(
+        r"unmeasured|partial|except|\bbut\b|\bnot\b", c
+    )
 
 
 def check_plan(doc: Doc, ctx: Ctx):
@@ -679,11 +1027,30 @@ def check_plan(doc: Doc, ctx: Ctx):
     while eff and not doc.lines[eff - 1].strip():
         eff -= 1
     if eff > a.max_lines:
-        doc.add(0, "P1", "warn", f"{eff} lines > ~{a.max_lines}: guide says split details into linked files (soft target)")
-    top = next((i for i, lvl, t in doc.heads if lvl == 2 and re.match(
-        r"(?i)(scope|increments|done|decisions|rejected|how to work|handoff|closing)", t)), n)
+        doc.add(
+            0,
+            "P1",
+            "warn",
+            f"{eff} lines > ~{a.max_lines}: guide says split details into linked files (soft target)",
+        )
+    top = next(
+        (
+            i
+            for i, lvl, t in doc.heads
+            if lvl == 2
+            and re.match(
+                r"(?i)(scope|increments|done|decisions|rejected|how to work|handoff|closing)", t
+            )
+        ),
+        n,
+    )
     if top > a.max_top:
-        doc.add(0, "P1", "warn", f"top half is {top} lines (> {a.max_top}): Summary/Next move must fit 1-2 screens")
+        doc.add(
+            0,
+            "P1",
+            "warn",
+            f"top half is {top} lines (> {a.max_top}): Summary/Next move must fit 1-2 screens",
+        )
     hdr = [i for i in range(n) if doc.ok(i) and doc.sec[i] == ""]
     status_val = ""
     for key in HDR_KEYS:
@@ -693,16 +1060,24 @@ def check_plan(doc: Doc, ctx: Ctx):
         for j in hits[1:]:
             doc.add(j, "P2", "error", f"duplicate header field: {key}")
         if key == "status" and hits:
-            status_val = re.sub(r"(?i)^\s*(?:[-*]\s+)?\*{0,2}status:?\*{0,2}:?\s*", "", doc.lines[hits[0]])
+            status_val = re.sub(
+                r"(?i)^\s*(?:[-*]\s+)?\*{0,2}status:?\*{0,2}:?\s*", "", doc.lines[hits[0]]
+            )
             status_val = status_val.strip("*` <>")
             if not STATUS_OK.match(status_val):
-                doc.add(hits[0], "P2", "error", f'status not in the allowed set: "{status_val[:30]}"')
+                doc.add(
+                    hits[0], "P2", "error", f'status not in the allowed set: "{status_val[:30]}"'
+                )
     if "docs/HANDOFF.md" not in "\n".join(doc.lines[:15]):
         doc.add(0, "P2", "error", "plan must reference docs/HANDOFF.md near the top")
     terminal = bool(TERMINAL.match(status_val))
     check_verified_against(doc, ctx)
 
-    nm, cq, ex = doc.in_sec(r"^next move"), doc.in_sec(r"^current question"), doc.in_sec(r"^exit criteria")
+    nm, cq, ex = (
+        doc.in_sec(r"^next move"),
+        doc.in_sec(r"^current question"),
+        doc.in_sec(r"^exit criteria"),
+    )
     if not terminal:
         if nm and cq:
             doc.add(nm[0], "P7", "error", "both Next move and Current question: pick one")
@@ -723,26 +1098,49 @@ def check_plan(doc: Doc, ctx: Ctx):
         if body.count("[hypothesis]") < 2:
             doc.add(cq[0], "P7", "warn", "exploration needs at least two [hypothesis] items")
 
-    boxes = [(s, t) for s, _e, t in doc.items() if s in set(ex) and re.match(r"^\s*[-*]\s+\[[ xX]\]", doc.lines[s])]
+    boxes = [
+        (s, t)
+        for s, _e, t in doc.items()
+        if s in set(ex) and re.match(r"^\s*[-*]\s+\[[ xX]\]", doc.lines[s])
+    ]
     if not ex:
         doc.add(0, "P9", "error", "missing Exit criteria section")
     elif not boxes:
         doc.add(ex[0], "P9", "error", "Exit criteria has no checkbox items")
     for s, t in boxes:
-        if not (CODE_SPAN.search(t) or LINK.search(t) or re.search(r"(?i)review|sign(?:ed)?[- ]?off|approv", t)):
+        if not (
+            CODE_SPAN.search(t)
+            or LINK.search(t)
+            or re.search(r"(?i)review|sign(?:ed)?[- ]?off|approv", t)
+        ):
             doc.add(s, "P9", "warn", "exit criterion names no command, path, link or reviewer")
     for i in ex:
-        for m in re.finditer(r"(?i)\b(?:works? well|looks? good|cleaned? up|mostly (?:done|finished|works)|"
-                             r"good enough|should work)\b", doc.prose(i)):
+        for m in re.finditer(
+            r"(?i)\b(?:works? well|looks? good|cleaned? up|mostly (?:done|finished|works)|"
+            r"good enough|should work)\b",
+            doc.prose(i),
+        ):
             doc.add(i, "P9", "error", f"weak exit criterion: {m.group(0)}")
-    if boxes and all(re.match(r"^\s*[-*]\s+\[[xX]\]", doc.lines[s]) for s, _ in boxes) and not terminal:
-        doc.add(0, "P8", "warn", "all exit criteria ticked but status is not done: close the plan out")
+    if (
+        boxes
+        and all(re.match(r"^\s*[-*]\s+\[[xX]\]", doc.lines[s]) for s, _ in boxes)
+        and not terminal
+    ):
+        doc.add(
+            0, "P8", "warn", "all exit criteria ticked but status is not done: close the plan out"
+        )
 
     for i in doc.in_sec(r"open questions|risks"):
         l = doc.lines[i]
-        if re.search(r"(?i)\b(?:unmeasured|flak\w*|exceeds? (?:the )?(?:session|window|time)|time ?outs?|racecheck|"
-                     r"intermittent)\b", l) and not (FLAKE_REF.search(l) or re.search(r"\bissue\s+\S+", l)) \
-                and not HEAD.match(l):
+        if (
+            re.search(
+                r"(?i)\b(?:unmeasured|flak\w*|exceeds? (?:the )?(?:session|window|time)|time ?outs?|racecheck|"
+                r"intermittent)\b",
+                l,
+            )
+            and not (FLAKE_REF.search(l) or re.search(r"\bissue\s+\S+", l))
+            and not HEAD.match(l)
+        ):
             doc.add(i, "P5", "error", "tooling/flake observation needs an issue link")
 
     status_tables = [t for t in doc.tables() if any("status" in h for h in t.header)]
@@ -752,20 +1150,35 @@ def check_plan(doc: Doc, ctx: Ctx):
         for idx, cells in t.rows:
             if len(cells) > col and re.fullmatch(r"[A-Za-z]+\d+[a-z]?", cells[0].strip("*` ")):
                 stat_map[cells[0].strip("*` ")] = cells[col]
-                if terminal and status_val.lower().startswith("done") and not is_done_cell(cells[col]):
+                if (
+                    terminal
+                    and status_val.lower().startswith("done")
+                    and not is_done_cell(cells[col])
+                ):
                     doc.add(idx, "P8", "error", f"plan is done but {cells[0]} is not done")
     sm = doc.in_sec(r"^summary")
     if sm and stat_map:
         text = " ".join(doc.lines[i].strip() for i in sm if not HEAD.match(doc.lines[i]))
         for sent in re.split(r"(?<=[.;])\s+", text):
-            if not re.search(r"(?i)\b(?:landed|done|complete[d]?|merged|shipped|finished|green|matches|works)\b", sent):
+            if not re.search(
+                r"(?i)\b(?:landed|done|complete[d]?|merged|shipped|finished|green|matches|works)\b",
+                sent,
+            ):
                 continue
-            if re.search(r"(?i)\b(?:not|unmeasured|unverified|pending|partial(?:ly)?|yet|except|incomplete|red|"
-                         r"blocked|failing|in progress|todo)\b", sent):
+            if re.search(
+                r"(?i)\b(?:not|unmeasured|unverified|pending|partial(?:ly)?|yet|except|incomplete|red|"
+                r"blocked|failing|in progress|todo)\b",
+                sent,
+            ):
                 continue
             for iid, st in stat_map.items():
                 if re.search(rf"(?<![\w]){re.escape(iid)}(?![\w])", sent) and not is_done_cell(st):
-                    doc.add(sm[0], "P6", "error", f'Summary says {iid} landed/done but Increments says "{st[:40]}"')
+                    doc.add(
+                        sm[0],
+                        "P6",
+                        "error",
+                        f'Summary says {iid} landed/done but Increments says "{st[:40]}"',
+                    )
     if terminal and status_val.lower().startswith("done"):
         for i in ex:
             if re.match(r"^\s*[-*]\s+\[ \]", doc.lines[i]):
@@ -773,21 +1186,36 @@ def check_plan(doc: Doc, ctx: Ctx):
         for t in doc.tables():
             if re.search(r"open|risk", doc.sec[t.start]) and t.rows:
                 doc.add(t.start, "P8", "error", "plan is done but Open questions still has rows")
-    if status_val.lower().startswith("superseded") and not (LINK.search(status_val) or re.search(r"\S+\.md", status_val)):
+    if status_val.lower().startswith("superseded") and not (
+        LINK.search(status_val) or re.search(r"\S+\.md", status_val)
+    ):
         doc.add(0, "P8", "error", "superseded status needs a link to the new plan")
 
     for i in range(n):
         if doc.ok(i) and not HEAD.match(doc.lines[i]):
-            for m in re.finditer(r"<(?!/?(?:br|details|summary|code|kbd|sub|sup|a|img|p|b|i|em|strong|ul|ol|li|table|"
-                                 r"tr|td|th|pre|span|div)\b)(?:[A-Za-z][^<>\n]{1,60}|\.\.\.)>", doc.prose(i)):
+            for m in re.finditer(
+                r"<(?!/?(?:br|details|summary|code|kbd|sub|sup|a|img|p|b|i|em|strong|ul|ol|li|table|"
+                r"tr|td|th|pre|span|div)\b)(?:[A-Za-z][^<>\n]{1,60}|\.\.\.)>",
+                doc.prose(i),
+            ):
                 doc.add(i, "P10", "error", f"unfilled template placeholder: {m.group(0)}")
 
 
 # --------------------------------------------------------------------------- driver
 def lint(doc: Doc, ctx: Ctx) -> list[Finding]:
     run_patterns(doc)
-    for fn in (check_shas, check_headings, check_code_spans, check_fences, check_numeric_tables,
-               check_long_items, check_urls, check_milestones, check_nongoals, check_ids_and_owners):
+    for fn in (
+        check_shas,
+        check_headings,
+        check_code_spans,
+        check_fences,
+        check_numeric_tables,
+        check_long_items,
+        check_urls,
+        check_milestones,
+        check_nongoals,
+        check_ids_and_owners,
+    ):
         fn(doc)
     check_pointers(doc, ctx)
     if doc.plan:
@@ -814,13 +1242,13 @@ def build_ctx(root: Path, args) -> Ctx:
         have_git, files = False, set()
         for dp, dn, fn in os.walk(root):
             dn[:] = [d for d in dn if d not in {".git", "target", "node_modules", ".venv"}]
-            for f in fn:
-                files.add(os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/"))
+            files.update(
+                os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/") for f in fn
+            )
     dirs = set()
     for f in files:
         parts = f.split("/")[:-1]
-        for k in range(1, len(parts) + 1):
-            dirs.add("/".join(parts[:k]))
+        dirs.update("/".join(parts[:k]) for k in range(1, len(parts) + 1))
     head = git(root, "rev-parse", "HEAD")[1] if have_git else None
     return Ctx(root, files, dirs, head or None, have_git, args)
 
@@ -831,23 +1259,38 @@ def is_plan_doc(rel: str, text: str, args) -> bool:
     base = os.path.basename(rel)
     if fnmatch.fnmatch(base, "PLAN*.md") or "/plans/" in "/" + rel:
         return True
-    m = re.search(r"^#\s+(.*)$", text, re.M)
+    m = re.search(r"^#\s+(.*)$", text, re.MULTILINE)
     return bool(m and m.group(1).lower().startswith("plan"))
 
 
-DEFAULT_GLOBS = ["AGENTS.md", "docs/ARCHITECTURE.md", "PLAN*.md", "plans/**/*.md", "docs/plans/**/*.md",
-                 "docs/design/**/*.md", "docs/**/*DESIGN*.md"]
-DEFAULT_EXCLUDE = ["docs/performance/*", "docs/research/*", "docs/adr/*", "docs/design/*", "docs/guides/*",
-                   "docs/reference/*", "docs/runbooks/*", "docs/postmortems/*"]
+DEFAULT_GLOBS = [
+    "AGENTS.md",
+    "docs/ARCHITECTURE.md",
+    "PLAN*.md",
+    "plans/**/*.md",
+    "docs/plans/**/*.md",
+    "docs/design/**/*.md",
+    "docs/**/*DESIGN*.md",
+]
+DEFAULT_EXCLUDE = [
+    "docs/performance/*",
+    "docs/research/*",
+    "docs/adr/*",
+    "docs/design/*",
+    "docs/guides/*",
+    "docs/reference/*",
+    "docs/runbooks/*",
+    "docs/postmortems/*",
+]
 
 
 # Findings that are correct sentences in the document. Keyed by (file, rule, message), so an
 # entry covers every identical finding in that file and survives line shifts. An entry that
 # matches nothing is reported as W1.
 LINT_IGNORE: dict[tuple[str, str, str], str] = {
-        # example:
-        #    ("AGENTS.md", "H7", 'absolute path of this machine: "/mnt/xpg/work/ninfer"'):
-        #        "the oracle checkout is a contract fact; xtask resolves the same path",
+    # example:
+    #    ("AGENTS.md", "H7", 'absolute path of this machine: "/mnt/xpg/work/ninfer"'):
+    #        "the oracle checkout is a contract fact; xtask resolves the same path",
 }
 
 
@@ -864,12 +1307,16 @@ def apply_ignores(findings, linted, args, table=None):
     if not args.select and not args.ignore:
         for k in table:
             if k[0] in linted and k not in used:
-                kept.append(Finding(k[0], 0, "W1", "warn", f"stale LINT_IGNORE entry [{k[1]}]: {k[2][:60]}"))
+                kept.append(
+                    Finding(k[0], 0, "W1", "warn", f"stale LINT_IGNORE entry [{k[1]}]: {k[2][:60]}")
+                )
     return kept
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("paths", nargs="*")
     p.add_argument("--root", help="repo root (default: git toplevel or cwd)")
     p.add_argument("--plan", action="store_true", help="treat every file as a plan")
@@ -878,14 +1325,32 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--strict", action="store_true", help="warnings fail the run")
     p.add_argument("--format", choices=["text", "github", "json"], default="text")
     p.add_argument("--max-lines", type=int, default=200)
-    p.add_argument("--max-top", type=int, default=100, help="max lines before the first non-core H2")
+    p.add_argument(
+        "--max-top", type=int, default=100, help="max lines before the first non-core H2"
+    )
     p.add_argument("--max-fence", type=int, default=8)
-    p.add_argument("--skip-section", default=r"^documentation hygiene$", help="regex of headings whose section is skipped")
-    p.add_argument("--sha-ok-sections", action="append", default=None,
-                   help="section-name substring where SHAs are allowed (default: increments, done in plans; none elsewhere)")
+    p.add_argument(
+        "--skip-section",
+        default=r"^documentation hygiene$",
+        help="regex of headings whose section is skipped",
+    )
+    p.add_argument(
+        "--sha-ok-sections",
+        action="append",
+        default=None,
+        help="section-name substring where SHAs are allowed (default: increments, done in plans; none elsewhere)",
+    )
     p.add_argument("--allow-domain", action="append", default=[])
-    p.add_argument("--milestone-re", default=r"\b[GMP]\d+[a-z]?\b", help="milestone-ID regex for non-plan docs ('' = off)")
-    p.add_argument("--test-id-prefix", default="k", help="test id prefix, e.g. k -> k27 -> tests/k27_*.rs ('' = off)")
+    p.add_argument(
+        "--milestone-re",
+        default=r"\b[GMP]\d+[a-z]?\b",
+        help="milestone-ID regex for non-plan docs ('' = off)",
+    )
+    p.add_argument(
+        "--test-id-prefix",
+        default="k",
+        help="test id prefix, e.g. k -> k27 -> tests/k27_*.rs ('' = off)",
+    )
     p.add_argument("--exclude", action="append", default=list(DEFAULT_EXCLUDE))
     p.add_argument("--self-test", action="store_true")
     p.add_argument("--list-rules", action="store_true")
@@ -941,72 +1406,301 @@ G1 landed. G2 in progress.
 
 SELF_TESTS = [
     # (label, text, plan, must_fire, must_not_fire)
-    ("conforming plan has no errors", CONFORMING, True, set(), {"H1", "H2", "H3", "H4", "H5", "H6", "H7", "H9",
-                                                                  "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8",
-                                                                  "P9", "P10", "S1"}),
-    ("L7: SHA outside header + this-session legs", "- built on top of `2df5ad4` this session\n", False,
-     {"H1", "H3"}, set()),
-    ("L85/L160/L155: counts", "- done for the SwiGLU tiles (16 frozen records in `k22`) plus five gate-only mutants\n",
-     False, {"H4"}, set()),
+    (
+        "conforming plan has no errors",
+        CONFORMING,
+        True,
+        set(),
+        {
+            "H1",
+            "H2",
+            "H3",
+            "H4",
+            "H5",
+            "H6",
+            "H7",
+            "H9",
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5",
+            "P6",
+            "P7",
+            "P8",
+            "P9",
+            "P10",
+            "S1",
+        },
+    ),
+    (
+        "L7: SHA outside header + this-session legs",
+        "- built on top of `2df5ad4` this session\n",
+        False,
+        {"H1", "H3"},
+        set(),
+    ),
+    (
+        "L85/L160/L155: counts",
+        "- done for the SwiGLU tiles (16 frozen records in `k22`) plus five gate-only mutants\n",
+        False,
+        {"H4"},
+        set(),
+    ),
     ("L110: arm count", "- CUDA C++ island transcription + five gate arms\n", False, {"H4"}, set()),
-    ("L237: kernel count", "- Generating the eight `#[kernel]` entry points\n", False, {"H4"}, set()),
-    ("design fact tiles is not a count", "- all four `DV` tiles, with mutations\n", False, set(), {"H4"}),
-    ("L188-192: figures (incl. in backticks)", "- measured: 99.038% at `T=13`; `1.739e-1`, ~46 ms at 16 CTAs\n",
-     False, {"H4"}, set()),
+    (
+        "L237: kernel count",
+        "- Generating the eight `#[kernel]` entry points\n",
+        False,
+        {"H4"},
+        set(),
+    ),
+    (
+        "design fact tiles is not a count",
+        "- all four `DV` tiles, with mutations\n",
+        False,
+        set(),
+        {"H4"},
+    ),
+    (
+        "L188-192: figures (incl. in backticks)",
+        "- measured: 99.038% at `T=13`; `1.739e-1`, ~46 ms at 16 CTAs\n",
+        False,
+        {"H4"},
+        set(),
+    ),
     ("L270: ratio", "- the oxide is 13x slower than upstream\n", False, {"H4"}, set()),
     ("L185: upstream file:line", "- see `nvfp4_a4_mma.cuh:114`, `:241`\n", False, {"H5"}, set()),
-    ("L214: quoted code", "- `x[t*C64 + c64]` and `(-p).mul_add(x, v)` and `Col{ptr = out + row, stride = rows}`\n",
-     False, {"H5"}, set()),
-    ("pointers and commands are fine", "- run `cargo test parser::expr` or `xtask ptx-gate`; see `oxide/gdn_chunked.rs`\n",
-     False, set(), {"H5"}),
-    ("L239: PTX operands", "- `cp_async_wait_group` and mma.sync.m16n8k16 operands\n", False, {"H5"}, set()),
-    ("L186: bug narrative", "- my bug: attempt 3 omitted the stage base, then I fixed it\n", False, {"H3"}, set()),
-    ("H2: superseded/strike/dated", "- ~~old~~ Superseded by X\n- 2026-10-11: did a thing\n", False, {"H2"}, set()),
-    ("H7: env snapshot", "- repo at /home/me/ninfer, driver 575.57, 40 GB free\n", False, {"H7"}, set()),
+    (
+        "L214: quoted code",
+        "- `x[t*C64 + c64]` and `(-p).mul_add(x, v)` and `Col{ptr = out + row, stride = rows}`\n",
+        False,
+        {"H5"},
+        set(),
+    ),
+    (
+        "pointers and commands are fine",
+        "- run `cargo test parser::expr` or `xtask ptx-gate`; see `oxide/gdn_chunked.rs`\n",
+        False,
+        set(),
+        {"H5"},
+    ),
+    (
+        "L239: PTX operands",
+        "- `cp_async_wait_group` and mma.sync.m16n8k16 operands\n",
+        False,
+        {"H5"},
+        set(),
+    ),
+    (
+        "L186: bug narrative",
+        "- my bug: attempt 3 omitted the stage base, then I fixed it\n",
+        False,
+        {"H3"},
+        set(),
+    ),
+    (
+        "H2: superseded/strike/dated",
+        "- ~~old~~ Superseded by X\n- 2026-10-11: did a thing\n",
+        False,
+        {"H2"},
+        set(),
+    ),
+    (
+        "H7: env snapshot",
+        "- repo at /home/me/ninfer, driver 575.57, 40 GB free\n",
+        False,
+        {"H7"},
+        set(),
+    ),
     ("H6: log-style heading", "## Investigation notes\n", False, {"H6"}, set()),
-    ("H9: duplicate id and mixed schemes", "| ID | x |\n|---|---|\n| G1 | a |\n| G1 | b |\n| 2 | c |\n", False,
-     {"H9"}, set()),
+    (
+        "H9: duplicate id and mixed schemes",
+        "| ID | x |\n|---|---|\n| G1 | a |\n| G1 | b |\n| 2 | c |\n",
+        False,
+        {"H9"},
+        set(),
+    ),
     ("H9: open decision with no owner", "- open decision: which layout\n", False, {"H9"}, set()),
-    ("H9: open decision with owner is fine", "- open decision: which layout (owner: sam)\n", False, set(), {"H9"}),
-    ("P2: duplicate Goal block", CONFORMING.replace("- **Goal in one line:** port the kernel",
-                                                    "- **Goal in one line:** port the kernel\n- **Goal in one line:** port the kernel"),
-     True, {"P2"}, set()),
-    ("P4: dangling docs/ARCHITECTURE.md", "See `docs/ARCHITECTURE.md` and `real/file.rs`.\n", False, {"P4"}, set()),
-    ("P5: flake without issue", "## Open questions and risks\n| Item | Owner |\n|---|---|\n| racecheck unmeasured | sam |\n",
-     True, {"P5"}, set()),
-    ("P6: summary vs table", CONFORMING.replace("G1 landed. G2 in progress.",
-                                                "The launcher have landed (G1, G2)."), True, {"P6"}, set()),
+    (
+        "H9: open decision with owner is fine",
+        "- open decision: which layout (owner: sam)\n",
+        False,
+        set(),
+        {"H9"},
+    ),
+    (
+        "P2: duplicate Goal block",
+        CONFORMING.replace(
+            "- **Goal in one line:** port the kernel",
+            "- **Goal in one line:** port the kernel\n- **Goal in one line:** port the kernel",
+        ),
+        True,
+        {"P2"},
+        set(),
+    ),
+    (
+        "P4: dangling docs/ARCHITECTURE.md",
+        "See `docs/ARCHITECTURE.md` and `real/file.rs`.\n",
+        False,
+        {"P4"},
+        set(),
+    ),
+    (
+        "P5: flake without issue",
+        "## Open questions and risks\n| Item | Owner |\n|---|---|\n| racecheck unmeasured | sam |\n",
+        True,
+        {"P5"},
+        set(),
+    ),
+    (
+        "P6: summary vs table",
+        CONFORMING.replace("G1 landed. G2 in progress.", "The launcher have landed (G1, G2)."),
+        True,
+        {"P6"},
+        set(),
+    ),
     ("P7: no next move", CONFORMING.replace("## Next move", "## Misc"), True, {"P7"}, set()),
-    ("P10: placeholder", CONFORMING.replace("port the kernel", "<what the task achieves>"), True, {"P10"}, set()),
-    ("P9: weak criterion", CONFORMING.replace("`./scripts/check.sh` is green", "it works well"), True, {"P9"}, set()),
+    (
+        "P10: placeholder",
+        CONFORMING.replace("port the kernel", "<what the task achieves>"),
+        True,
+        {"P10"},
+        set(),
+    ),
+    (
+        "P9: weak criterion",
+        CONFORMING.replace("`./scripts/check.sh` is green", "it works well"),
+        True,
+        {"P9"},
+        set(),
+    ),
     # --- false positives reported against PLAN_PARITY.md (must stay silent) ---
-    ("FP: [hypothesis] marker is not code", "- Unverified beliefs: mark inline as `[hypothesis]`\n", False, set(), {"H5"}),
-    ("FP: API routes are not code", "- Only `/health`, `/v1/models`, `/v1/chat/completions`.\n", False, set(), {"H5"}),
+    (
+        "FP: [hypothesis] marker is not code",
+        "- Unverified beliefs: mark inline as `[hypothesis]`\n",
+        False,
+        set(),
+        {"H5"},
+    ),
+    (
+        "FP: API routes are not code",
+        "- Only `/health`, `/v1/models`, `/v1/chat/completions`.\n",
+        False,
+        set(),
+        {"H5"},
+    ),
     ("FP: bare figure is H4 only", "- gate threshold `99.5%`\n", False, {"H4"}, {"H5"}),
-    ("FP: flake with a research pointer", "- contention flake, see docs/research/k18_argmax_mutation_flake.md\n", False, set(), {"H4"}),
+    (
+        "FP: flake with a research pointer",
+        "- contention flake, see docs/research/k18_argmax_mutation_flake.md\n",
+        False,
+        set(),
+        {"H4"},
+    ),
     ("flake without any pointer", "- this test is flaky in CI\n", False, {"H4"}, set()),
-    ("FP: 'defect' as a constraint", "- the layout defect G6b's arms exist to catch\n", False, set(), {"H3"}),
-    ("bug story still flagged", "- a scale corruption that shows as uncorrelated outputs\n", False, {"H3"}, set()),
-    ("FP: 'this machine' constraint", "- neither card fits on this machine\n", False, set(), {"H7"}),
+    (
+        "FP: 'defect' as a constraint",
+        "- the layout defect G6b's arms exist to catch\n",
+        False,
+        set(),
+        {"H3"},
+    ),
+    (
+        "bug story still flagged",
+        "- a scale corruption that shows as uncorrelated outputs\n",
+        False,
+        {"H3"},
+        set(),
+    ),
+    (
+        "FP: 'this machine' constraint",
+        "- neither card fits on this machine\n",
+        False,
+        set(),
+        {"H7"},
+    ),
     ("this machine + number", "- this machine has 2 GPUs\n", False, {"H7"}, set()),
-    ("plan: SHA in Done is an evidence ref", CONFORMING + "\n## Done\n- parser - commit `abc1234`\n", True, set(), {"H1"}),
-    ("plan: SHA after Evidence:", CONFORMING + "\n## Rejected approaches\n- X - failed. Evidence: `abc1234`\n", True, set(), {"H1"}),
-    ("plan: SHA in Summary still flagged", CONFORMING.replace("G1 landed.", "G1 landed in abc1234."), True, {"H1"}, set()),
+    (
+        "plan: SHA in Done is an evidence ref",
+        CONFORMING + "\n## Done\n- parser - commit `abc1234`\n",
+        True,
+        set(),
+        {"H1"},
+    ),
+    (
+        "plan: SHA after Evidence:",
+        CONFORMING + "\n## Rejected approaches\n- X - failed. Evidence: `abc1234`\n",
+        True,
+        set(),
+        {"H1"},
+    ),
+    (
+        "plan: SHA in Summary still flagged",
+        CONFORMING.replace("G1 landed.", "G1 landed in abc1234."),
+        True,
+        {"H1"},
+        set(),
+    ),
     ("non-plan: SHA in Done still flagged", "## Done\n- thing `abc1234`\n", False, {"H1"}, set()),
-    ("FP: allowed-set and source doc are not non-goals",
-     CONFORMING.replace("rewriting `legacy.rs`", "any API other than `/health`, per `AGENTS.md`")
-     .replace("G1 landed.", "G1 landed; serves `/health` per `AGENTS.md`."), True, set(), {"H8"}),
-    ("non-goal mentioned in Summary", CONFORMING.replace("G1 landed.", "G1 landed; touched `legacy.rs`."), True, {"H8"}, set()),
-    ("hygiene section is skipped", "## Documentation hygiene\n- Superseded, attempt 3, my bug\n", False, set(),
-     {"H2", "H3"}),
-    ("FP: '**Non-goals.**' sentence form is the list",
-     "# Contract\n\n**Non-goals.** Not ported: tensor parallelism; `MoE`; `mtp`.\n", False, set(), {"H8"}),
-    ("FP: shell fragments and find are commands",
-    "- `2>&1 | tee build.log`, then `| head`; never `find /`\n", False, set(), {"H5"}),
-    ("FP: attribute, reference type, author identity",
-     "- `#[repr(C)]`, `&str`, author `opencode <opencode@local>`\n", False, set(), {"H5"}),
-    ("PTX mnemonics outside the allowlist", "- `redux.sync.min.f32x2` and `fma.rn.bf16x2`\n", False, {"H5"}, set()),
-    ("FP: file names with dots are not PTX", "- see `docs/build-toolchain.md` and `rust-toolchain.toml`\n", False, set(), {"H5"}),
+    (
+        "FP: allowed-set and source doc are not non-goals",
+        CONFORMING.replace(
+            "rewriting `legacy.rs`", "any API other than `/health`, per `AGENTS.md`"
+        ).replace("G1 landed.", "G1 landed; serves `/health` per `AGENTS.md`."),
+        True,
+        set(),
+        {"H8"},
+    ),
+    (
+        "non-goal mentioned in Summary",
+        CONFORMING.replace("G1 landed.", "G1 landed; touched `legacy.rs`."),
+        True,
+        {"H8"},
+        set(),
+    ),
+    (
+        "hygiene section is skipped",
+        "## Documentation hygiene\n- Superseded, attempt 3, my bug\n",
+        False,
+        set(),
+        {"H2", "H3"},
+    ),
+    (
+        "FP: '**Non-goals.**' sentence form is the list",
+        "# Contract\n\n**Non-goals.** Not ported: tensor parallelism; `MoE`; `mtp`.\n",
+        False,
+        set(),
+        {"H8"},
+    ),
+    (
+        "FP: shell fragments and find are commands",
+        "- `2>&1 | tee build.log`, then `| head`; never `find /`\n",
+        False,
+        set(),
+        {"H5"},
+    ),
+    (
+        "FP: attribute, reference type, author identity",
+        "- `#[repr(C)]`, `&str`, author `opencode <opencode@local>`\n",
+        False,
+        set(),
+        {"H5"},
+    ),
+    (
+        "PTX mnemonics outside the allowlist",
+        "- `redux.sync.min.f32x2` and `fma.rn.bf16x2`\n",
+        False,
+        {"H5"},
+        set(),
+    ),
+    (
+        "FP: file names with dots are not PTX",
+        "- see `docs/build-toolchain.md` and `rust-toolchain.toml`\n",
+        False,
+        set(),
+        {"H5"},
+    ),
 ]
 
 
@@ -1015,8 +1709,11 @@ def provenance_self_test(args) -> int:
     import tempfile
 
     def sh(root, *a):
-        subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *a],
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+            check=True,
+            capture_output=True,
+        )
 
     bad = 0
     with tempfile.TemporaryDirectory() as td:
@@ -1030,11 +1727,21 @@ def provenance_self_test(args) -> int:
         sh(root, "commit", "-qam", "chore: change a referenced file")
         plan = CONFORMING.replace("`b480644`", f"`{sha}`").replace("`real/file.rs`", "`a.rs`")
         cases = [
-            ("no stale error after a referenced file changed", plan, lambda f: not [x for x in f if x.rule == "P3"]),
-            ("free-form Verified against is accepted", plan.replace(f"`{sha}`", "branch main, dataset v2"),
-             lambda f: not [x for x in f if x.rule == "P3"]),
-            ("unknown SHA is a warning, not an error", plan.replace(f"`{sha}`", "`deadbeef0`"),
-             lambda f: [x.sev for x in f if x.rule == "P3"] == ["warn"]),
+            (
+                "no stale error after a referenced file changed",
+                plan,
+                lambda f: not [x for x in f if x.rule == "P3"],
+            ),
+            (
+                "free-form Verified against is accepted",
+                plan.replace(f"`{sha}`", "branch main, dataset v2"),
+                lambda f: not [x for x in f if x.rule == "P3"],
+            ),
+            (
+                "unknown SHA is a warning, not an error",
+                plan.replace(f"`{sha}`", "`deadbeef0`"),
+                lambda f: [x.sev for x in f if x.rule == "P3"] == ["warn"],
+            ),
         ]
         ctx = build_ctx(root, args)
         for label, text, ok in cases:
@@ -1043,7 +1750,9 @@ def provenance_self_test(args) -> int:
                 print(f"ok   P3: {label}")
             else:
                 bad += 1
-                print(f"FAIL P3: {label}: {[(x.rule, x.sev, x.msg) for x in found if x.rule == 'P3']}")
+                print(
+                    f"FAIL P3: {label}: {[(x.rule, x.sev, x.msg) for x in found if x.rule == 'P3']}"
+                )
     return bad
 
 
@@ -1053,8 +1762,20 @@ def self_test() -> int:
     # the real working tree (docs/ARCHITECTURE.md exists in this repo; the P4 fixture needs it to
     # be absent from the fixture's file set, not from the machine).
     root = Path("<selftest-root>")
-    ctx = Ctx(root, {"real/file.rs", "docs/HANDOFF.md", "scripts/check.sh", "oxide/gdn_chunked.rs", "legacy.rs"},
-              set(), None, False, args)
+    ctx = Ctx(
+        root,
+        {
+            "real/file.rs",
+            "docs/HANDOFF.md",
+            "scripts/check.sh",
+            "oxide/gdn_chunked.rs",
+            "legacy.rs",
+        },
+        set(),
+        None,
+        False,
+        args,
+    )
     bad = 0
     for label, text, plan, must, must_not in SELF_TESTS:
         doc = Doc(root / "T.md", "T.md", text, args, plan)
@@ -1135,7 +1856,9 @@ def main(argv=None) -> int:
             else:
                 print(f"{f.path}:{f.line}: {f.sev} [{f.rule}] {f.msg}")
         e = sum(f.sev == "error" for f in all_f)
-        print(f"\n{e} error(s), {len(all_f) - e} warning(s) in {len(paths)} file(s)", file=sys.stderr)
+        print(
+            f"\n{e} error(s), {len(all_f) - e} warning(s) in {len(paths)} file(s)", file=sys.stderr
+        )
     bad = any(f.sev == "error" or (args.strict and f.sev == "warn") for f in all_f)
     return 1 if bad else 0
 

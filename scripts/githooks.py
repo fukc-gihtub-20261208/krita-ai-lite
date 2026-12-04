@@ -22,6 +22,7 @@ Secrets, message, author, push, gate and conflict checks cannot be overridden.
 A false-positive secret is waived in the linter config, never in the document:
 `secret_allow` in .githooks/config.toml lists regexes matched against the added line.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -30,6 +31,7 @@ import os
 import posixpath
 import re
 import shlex
+import string
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -73,8 +75,15 @@ DEFAULTS: dict = {
     "lint_exempt_sections": ["Documentation hygiene", "Editing this file"],
     # docs/ layout.
     "docs_dirs": [
-        "adr", "design", "guides", "reference", "runbooks",
-        "postmortems", "research", "performance", "assets",
+        "adr",
+        "design",
+        "guides",
+        "reference",
+        "runbooks",
+        "postmortems",
+        "research",
+        "performance",
+        "assets",
     ],
     "docs_root_files": ["README.md", "ARCHITECTURE.md", "HANDOFF.md"],
     # Commits.
@@ -101,6 +110,7 @@ NON_OVERRIDABLE = {"secrets", "message", "author", "push", "gate", "conflict"}
 # findings and git plumbing
 # --------------------------------------------------------------------------
 
+
 @dataclass
 class Finding:
     check: str
@@ -117,7 +127,12 @@ class Finding:
 def run(*args: str, input: str | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", "-c", "core.quotepath=off", *args],
-        input=input, capture_output=True, text=True, errors="replace", cwd=ROOT,
+        input=input,
+        check=False,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        cwd=ROOT,
     )
 
 
@@ -174,7 +189,7 @@ def added_lines(old: str, new: str):
         elif in_header:
             if line.startswith("+++ "):
                 p = line[4:].split("\t")[0]
-                path = None if p == "/dev/null" else (p[2:] if p.startswith("b/") else p)
+                path = None if p == "/dev/null" else (p.removeprefix("b/"))
             elif line.startswith("@@"):
                 in_header = False
                 m = re.match(r"@@ -\S+ \+(\d+)", line)
@@ -194,7 +209,11 @@ _tree_cache: dict[str, tuple[set[str], set[str]]] = {}
 def tree(rev: str) -> tuple[set[str], set[str]]:
     """(files, directories) of a tree, from the index or a revision."""
     if rev not in _tree_cache:
-        out = git("ls-files", "-z") if rev == "INDEX" else git("ls-tree", "-r", "--name-only", "-z", rev)
+        out = (
+            git("ls-files", "-z")
+            if rev == "INDEX"
+            else git("ls-tree", "-r", "--name-only", "-z", rev)
+        )
         files = {p for p in out.split("\0") if p}
         dirs = {posixpath.dirname(p) for p in files}
         for d in list(dirs):
@@ -208,6 +227,7 @@ def tree(rev: str) -> tuple[set[str], set[str]]:
 # --------------------------------------------------------------------------
 # markdown scanning
 # --------------------------------------------------------------------------
+
 
 @dataclass
 class Ctx:
@@ -267,7 +287,7 @@ def section_sizes(text: str) -> dict[str, int]:
     sizes: dict[str, int] = {}
     for idx, (lvl, key, start) in enumerate(heads):
         end = total + 1
-        for lvl2, _, start2 in heads[idx + 1:]:
+        for lvl2, _, start2 in heads[idx + 1 :]:
             if lvl2 <= lvl:
                 end = start2
                 break
@@ -280,7 +300,7 @@ def section_sizes(text: str) -> dict[str, int]:
 # --------------------------------------------------------------------------
 
 SUPERSEDED = re.compile(r"^Superseded by: [\w.\-]+\.md\s*$")
-ADR_STATUS = re.compile(r"^(proposed|accepted|rejected|superseded by \d{4})$", re.I)
+ADR_STATUS = re.compile(r"^(proposed|accepted|rejected|superseded by \d{4})$", re.IGNORECASE)
 DATED = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_([a-z0-9]+(?:_[a-z0-9]+)*)\.md$")
 ADR_NAME = re.compile(r"^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 KEBAB = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -291,7 +311,7 @@ def judge_dated_edit(old: str, new: str) -> str | None:
     o, n = old.splitlines(), new.splitlines()
     if len(n) != len(o) + 1:
         return "dated records are immutable; the only permitted edit is adding one 'Superseded by: <file>.md' line"
-    ins = next((i for i in range(len(n)) if n[:i] == o[:i] and n[i + 1:] == o[i:]), None)
+    ins = next((i for i in range(len(n)) if n[:i] == o[:i] and n[i + 1 :] == o[i:]), None)
     if ins is None:
         return "dated records are immutable; the only permitted edit is adding one 'Superseded by: <file>.md' line"
     if not SUPERSEDED.match(n[ins]):
@@ -350,7 +370,9 @@ def validate_name(dirname: str, parts: list[str], today: dt.date) -> list[str]:
             errs.append("date is in the future; use the day the event or measurement happened")
         words = m[4].split("_")
         if not 3 <= len(words) <= 6:
-            errs.append(f"title has {len(words)} words; use 3 to 6 naming the subject and the question")
+            errs.append(
+                f"title has {len(words)} words; use 3 to 6 naming the subject and the question"
+            )
     elif dirname == "adr":
         if not ADR_NAME.match(fname):
             errs.append("name must be NNNN-kebab-title.md (zero-padded number)")
@@ -368,23 +390,45 @@ def _placeholder(s: str) -> bool:
 
 # `optional` sections may be omitted; when present they must be in order and filled.
 SPECS = {
-    "performance": dict(
-        keys=["Question", "Result"],
-        sections=["Protocol", "Data", "Confounds"],
-        protocol=["Machine", "Code", "Input", "Cache/warm state", "Timing", "Timed region", "Reference"],
-    ),
-    "research": dict(keys=["Question", "Conclusion"], sections=["Evidence", "Ruled out", "Consequence"]),
-    "postmortems": dict(
-        keys=["Summary", "Status", "Class", "Tags"],
-        sections=["Impact", "Timeline", "Root cause", "What went well / badly", "Action items"],
-        optional=["Timeline"],  # a rule or process failure has no operational timeline
-    ),
-    "adr": dict(keys=["Status", "Date"], sections=["Context", "Decision", "Consequences", "Alternatives considered"]),
-    "design": dict(keys=["Status"], sections=[]),
+    "performance": {
+        "keys": ["Question", "Result"],
+        "sections": ["Protocol", "Data", "Confounds"],
+        "protocol": [
+            "Machine",
+            "Code",
+            "Input",
+            "Cache/warm state",
+            "Timing",
+            "Timed region",
+            "Reference",
+        ],
+    },
+    "research": {
+        "keys": ["Question", "Conclusion"],
+        "sections": ["Evidence", "Ruled out", "Consequence"],
+    },
+    "postmortems": {
+        "keys": ["Summary", "Status", "Class", "Tags"],
+        "sections": ["Impact", "Timeline", "Root cause", "What went well / badly", "Action items"],
+        "optional": ["Timeline"],  # a rule or process failure has no operational timeline
+    },
+    "adr": {
+        "keys": ["Status", "Date"],
+        "sections": ["Context", "Decision", "Consequences", "Alternatives considered"],
+    },
+    "design": {"keys": ["Status"], "sections": []},
 }
 POSTMORTEM_STATUS = {"draft", "reviewed", "actions complete"}
 # Root-cause classes of AGENTS.md "Self-improvement"; a repeated class means a missing mechanism.
-POSTMORTEM_CLASSES = {"missing-rule", "ignored-rule", "ambiguous", "no-tool", "no-knowledge", "fragile-design", "bug"}
+POSTMORTEM_CLASSES = {
+    "missing-rule",
+    "ignored-rule",
+    "ambiguous",
+    "no-tool",
+    "no-knowledge",
+    "fragile-design",
+    "bug",
+}
 
 
 def header_keys(text: str) -> dict[str, str]:
@@ -443,13 +487,19 @@ def validate_record(dirname: str, fname: str, text: str) -> list[str]:
     if idx != sorted(idx):
         errs.append("sections are out of order; follow the template")
     for key in sp.get("protocol", []):
-        found = [re.match(rf"^\s*-\s*{re.escape(key)}:\s*(.*)$", x) for x in secs.get("Protocol", [])]
+        found = [
+            re.match(rf"^\s*-\s*{re.escape(key)}:\s*(.*)$", x) for x in secs.get("Protocol", [])
+        ]
         vals = [m[1] for m in found if m]
         if not vals or _placeholder(vals[0]):
-            errs.append(f"Protocol is missing or has an unfilled '{key}'; a measurement without it is not a measurement")
+            errs.append(
+                f"Protocol is missing or has an unfilled '{key}'; a measurement without it is not a measurement"
+            )
     status = keys.get("Status", "").strip()
     if dirname == "design" and status and status.lower() != "proposed":
-        errs.append("design docs carry 'Status: Proposed'; when built, move the truth to architecture/reference, record an ADR, delete the doc")
+        errs.append(
+            "design docs carry 'Status: Proposed'; when built, move the truth to architecture/reference, record an ADR, delete the doc"
+        )
     if dirname == "postmortems":
         if status and status.lower() not in POSTMORTEM_STATUS:
             errs.append(f"postmortem Status must be one of {sorted(POSTMORTEM_STATUS)}")
@@ -458,7 +508,9 @@ def validate_record(dirname: str, fname: str, text: str) -> list[str]:
             errs.append(f"postmortem Class must be one of {sorted(POSTMORTEM_CLASSES)}")
     if dirname == "adr":
         if status and not ADR_STATUS.match(status):
-            errs.append(f"invalid ADR status {status!r} (proposed | accepted | rejected | superseded by NNNN)")
+            errs.append(
+                f"invalid ADR status {status!r} (proposed | accepted | rejected | superseded by NNNN)"
+            )
         d = keys.get("Date", "")
         if d and not _placeholder(d):
             try:
@@ -480,14 +532,18 @@ def check_recurrence(text: str, files: set[str]) -> list[str]:
     if _placeholder(v) or v.lower() in ("none", "n/a"):
         return []
     if not DATED.match(v):
-        return [f"'Recurrence of:' must name a postmortem file YYYY-MM-DD_snake_title.md, got {v!r}"]
+        return [
+            f"'Recurrence of:' must name a postmortem file YYYY-MM-DD_snake_title.md, got {v!r}"
+        ]
     if f"docs/postmortems/{v}" not in files:
         return [f"'Recurrence of:' target {v} does not exist in docs/postmortems/"]
     return []
 
 
 SHA_RX = re.compile(r"\b[0-9a-f]{7,40}\b")
-SHA_OK_LINE = re.compile(r"^\s*(Verified against|Evidence)\b|Verify with|\bcommit\s+[0-9a-f]{7}", re.I)
+SHA_OK_LINE = re.compile(
+    r"^\s*(Verified against|Evidence)\b|Verify with|\bcommit\s+[0-9a-f]{7}", re.IGNORECASE
+)
 PLACEHOLDER_RX = re.compile(r"<(?!https?:|mailto:|!--|/)[A-Za-z][^<>\n]{2,}>")
 
 
@@ -501,20 +557,48 @@ class Rule:
 
 
 RULES = [
-    Rule("superseded", re.compile(r"\b(superseded|corrected|retracted|errata|erratum)\b", re.I),
-         "annotated history: delete the stale text and write the current truth once (history is `git log -p`)"),
-    Rule("strikethrough", re.compile(r"~~[^~]+~~"), "strikethrough is annotation: delete the stale text"),
-    Rule("status", re.compile(r"\b(last commit|\d+\s+tests?\s+(pass|passing|green)|tests? (are )?green)\b", re.I),
-         "per-commit status belongs in `git log` / CI output; link the gate command instead"),
-    Rule("narrative", re.compile(r"\b(my (bug|mistake|fault)|attempt \d+)\b", re.I),
-         "debugging narrative belongs in the fix's commit message plus a regression test"),
-    Rule("volatile", re.compile(r"\b(currently|at the moment|as of (now|today)|nowadays)\b", re.I),
-         "volatile phrasing; state only facts that stay true", "warning"),
-    Rule("machine-path", re.compile(r"(?<![\w.~])/(home|Users|mnt|opt|srv)/[\w.\-]+|\b[A-Za-z]:\\Users\\"),
-         "absolute machine path; environment snapshots belong in doctor output", "warning"),
-    Rule("measurement", re.compile(r"\b\d+(\.\d+)?\s?[x\u00d7](?!\w)"),
-         "looks like a measurement; link its docs/performance/ record", "warning",
-         skip_if=re.compile(r"docs/performance/")),
+    Rule(
+        "superseded",
+        re.compile(r"\b(superseded|corrected|retracted|errata|erratum)\b", re.IGNORECASE),
+        "annotated history: delete the stale text and write the current truth once (history is `git log -p`)",
+    ),
+    Rule(
+        "strikethrough",
+        re.compile(r"~~[^~]+~~"),
+        "strikethrough is annotation: delete the stale text",
+    ),
+    Rule(
+        "status",
+        re.compile(
+            r"\b(last commit|\d+\s+tests?\s+(pass|passing|green)|tests? (are )?green)\b",
+            re.IGNORECASE,
+        ),
+        "per-commit status belongs in `git log` / CI output; link the gate command instead",
+    ),
+    Rule(
+        "narrative",
+        re.compile(r"\b(my (bug|mistake|fault)|attempt \d+)\b", re.IGNORECASE),
+        "debugging narrative belongs in the fix's commit message plus a regression test",
+    ),
+    Rule(
+        "volatile",
+        re.compile(r"\b(currently|at the moment|as of (now|today)|nowadays)\b", re.IGNORECASE),
+        "volatile phrasing; state only facts that stay true",
+        "warning",
+    ),
+    Rule(
+        "machine-path",
+        re.compile(r"(?<![\w.~])/(home|Users|mnt|opt|srv)/[\w.\-]+|\b[A-Za-z]:\\Users\\"),
+        "absolute machine path; environment snapshots belong in doctor output",
+        "warning",
+    ),
+    Rule(
+        "measurement",
+        re.compile(r"\b\d+(\.\d+)?\s?[x\u00d7](?!\w)"),
+        "looks like a measurement; link its docs/performance/ record",
+        "warning",
+        skip_if=re.compile(r"docs/performance/"),
+    ),
 ]
 
 
@@ -535,7 +619,15 @@ def lint_text(path: str, text: str, cfg: dict, is_agents: bool = False) -> list[
                 continue
             if path.startswith("docs/design/") and SHA_OK_LINE.search(line):
                 continue
-            out.append(Finding("hygiene", path, f"sha: commit SHA {tok[:12]} as provenance; use `git log`/`git blame` or cite the test", "error", ln))
+            out.append(
+                Finding(
+                    "hygiene",
+                    path,
+                    f"sha: commit SHA {tok[:12]} as provenance; use `git log`/`git blame` or cite the test",
+                    "error",
+                    ln,
+                )
+            )
             break
         if is_agents and PLACEHOLDER_RX.search(masked):
             out.append(Finding("template", path, "unfilled <placeholder>", "error", ln))
@@ -555,17 +647,42 @@ def check_agents_budget(path: str, text: str, cfg: dict) -> list[Finding]:
     if n > cap:
         out.append(Finding("budget", path, f"{n} lines exceeds the {cap}-line budget; {triage}"))
     elif n > cap * 0.9:
-        out.append(Finding("budget", path, f"{n} of {cap} lines: near budget; one rule in means one out", "warning"))
+        out.append(
+            Finding(
+                "budget",
+                path,
+                f"{n} of {cap} lines: near budget; one rule in means one out",
+                "warning",
+            )
+        )
     nbytes = len(text.encode("utf-8"))
     if nbytes > cfg["agents_max_bytes"]:
-        out.append(Finding("budget", path, f"{nbytes} bytes exceeds agents_max_bytes={cfg['agents_max_bytes']}; tools that truncate instruction files drop the end of the file silently"))
+        out.append(
+            Finding(
+                "budget",
+                path,
+                f"{nbytes} bytes exceeds agents_max_bytes={cfg['agents_max_bytes']}; tools that truncate instruction files drop the end of the file silently",
+            )
+        )
     rows = where_to_look_rows(text)
     if rows > cfg["where_to_look_max_rows"]:
-        out.append(Finding("budget", path, f"'Where to look' has {rows} rows, max {cfg['where_to_look_max_rows']}; link fewer, higher-value docs and index the rest from docs/README.md or a nested AGENTS.md"))
+        out.append(
+            Finding(
+                "budget",
+                path,
+                f"'Where to look' has {rows} rows, max {cfg['where_to_look_max_rows']}; link fewer, higher-value docs and index the rest from docs/README.md or a nested AGENTS.md",
+            )
+        )
     sizes = section_sizes(text)
     for key, cap_s in cfg["section_budgets"].items():
         if sizes.get(key, 0) > cap_s:
-            out.append(Finding("budget", path, f"section '{key}' is {sizes[key]} lines, budget {cap_s}; {triage}"))
+            out.append(
+                Finding(
+                    "budget",
+                    path,
+                    f"section '{key}' is {sizes[key]} lines, budget {cap_s}; {triage}",
+                )
+            )
     return out
 
 
@@ -580,7 +697,7 @@ def where_to_look_rows(text: str) -> int:
     if start is None:
         return 0
     rows = 0
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         m = re.match(r"^(#{1,6})\s", line)
         if m and len(m.group(1)) <= level:
             break
@@ -597,7 +714,7 @@ def link_targets(path: str, text: str) -> set[str]:
             continue
         for m in re.finditer(r"\]\(([^)\s#?]+)", line):
             t = m.group(1)
-            if not re.match(r"^[a-z][a-z0-9+.\-]*:", t, re.I):
+            if not re.match(r"^[a-z][a-z0-9+.\-]*:", t, re.IGNORECASE):
                 out.add(posixpath.normpath(posixpath.join(base, t)))
         for m in re.finditer(r"`([^`\s]+)`", line):
             t = m.group(1).rstrip("/")
@@ -613,14 +730,19 @@ def looks_like_path(tok: str) -> bool:
     return tok.endswith("/") or "." in last or tok.startswith("./")
 
 
-def check_agent_paths(path: str, text: str, files: set[str], dirs: set[str], cfg: dict) -> list[Finding]:
+def check_agent_paths(
+    path: str, text: str, files: set[str], dirs: set[str], cfg: dict
+) -> list[Finding]:
     """Every repo path or script named in AGENTS.md must exist (stale references are how these files rot)."""
     out: list[Finding] = []
     base = posixpath.dirname(path)
     exempt = tuple(cfg["lint_exempt_sections"])
 
     def exists(tok: str) -> bool:
-        for cand in {posixpath.normpath(tok.rstrip("/")), posixpath.normpath(posixpath.join(base, tok.rstrip("/")))}:
+        for cand in {
+            posixpath.normpath(tok.rstrip("/")),
+            posixpath.normpath(posixpath.join(base, tok.rstrip("/"))),
+        }:
             if cand in files or cand in dirs:
                 return True
         return False
@@ -629,7 +751,9 @@ def check_agent_paths(path: str, text: str, files: set[str], dirs: set[str], cfg
         if ctx.comment or (ctx.h2 and ctx.h2.startswith(exempt)):
             continue
         if ctx.fence:
-            if ctx.lang in ("sh", "bash", "shell", "console") and not line.strip().startswith("```"):
+            if ctx.lang in ("sh", "bash", "shell", "console") and not line.strip().startswith(
+                "```"
+            ):
                 try:
                     toks = shlex.split(line.split(" #")[0])
                 except ValueError:
@@ -637,15 +761,31 @@ def check_agent_paths(path: str, text: str, files: set[str], dirs: set[str], cfg
                 for tok in toks:
                     if re.search(r"[<>*{}$|=]", tok) or tok.startswith("-"):
                         continue
-                    if ("/" in tok or tok.endswith((".py", ".sh"))) and looks_like_path(tok.lstrip("./") and tok) and not exists(tok):
-                        out.append(Finding("paths", path, f"command references missing file {tok}", "error", ln))
+                    if (
+                        ("/" in tok or tok.endswith((".py", ".sh")))
+                        and looks_like_path(tok.lstrip("./") and tok)
+                        and not exists(tok)
+                    ):
+                        out.append(
+                            Finding(
+                                "paths", path, f"command references missing file {tok}", "error", ln
+                            )
+                        )
                         break
             continue
         for m in re.finditer(r"`([^`\s]+)`", line):
             tok = m.group(1)
             if looks_like_path(tok) and not exists(tok):
                 sev = "warning" if tok.endswith("/") else "error"
-                out.append(Finding("paths", path, f"references missing {'directory' if tok.endswith('/') else 'file'} {tok}", sev, ln))
+                out.append(
+                    Finding(
+                        "paths",
+                        path,
+                        f"references missing {'directory' if tok.endswith('/') else 'file'} {tok}",
+                        sev,
+                        ln,
+                    )
+                )
     return out
 
 
@@ -656,12 +796,16 @@ def check_links(path: str, text: str, files: set[str], dirs: set[str]) -> list[F
             continue
         for m in re.finditer(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", mask_code(line)):
             t = m.group(1)
-            if re.match(r"^[a-z][a-z0-9+.\-]*:", t, re.I) or t.startswith("#"):
+            if re.match(r"^[a-z][a-z0-9+.\-]*:", t, re.IGNORECASE) or t.startswith("#"):
                 continue
             t = re.split(r"[#?]", t, 1)[0]
             if not t:
                 continue
-            target = posixpath.normpath(t.lstrip("/")) if t.startswith("/") else posixpath.normpath(posixpath.join(posixpath.dirname(path), t))
+            target = (
+                posixpath.normpath(t.lstrip("/"))
+                if t.startswith("/")
+                else posixpath.normpath(posixpath.join(posixpath.dirname(path), t))
+            )
             if target.startswith(".."):
                 out.append(Finding("links", path, f"link {t} escapes the repository", "error", ln))
             elif target not in files and target not in dirs:
@@ -687,27 +831,50 @@ def check_message(cfg: dict, msg: str, push: bool = False) -> list[Finding]:
         return [Finding("message", "", "empty commit message")]
     subj = lines[0]
     if re.match(r"^(fixup|squash|amend)! ", subj):
-        return [Finding("message", "", "fixup!/squash!/amend! commit must be autosquashed before pushing")] if push else []
+        return (
+            [
+                Finding(
+                    "message",
+                    "",
+                    "fixup!/squash!/amend! commit must be autosquashed before pushing",
+                )
+            ]
+            if push
+            else []
+        )
     if re.match(r"^(Merge|Revert) ", subj):
         return []
     out: list[Finding] = []
     types = "|".join(re.escape(t) for t in cfg["commit_types"])
     if not re.match(rf"^(?:{types})(?:\([a-z0-9._/,\-]+\))?!?: \S", subj):
-        out.append(Finding("message", "", f"subject must be '<type>(scope)?: <summary>' with type in {cfg['commit_types']}: {subj!r}"))
+        out.append(
+            Finding(
+                "message",
+                "",
+                f"subject must be '<type>(scope)?: <summary>' with type in {cfg['commit_types']}: {subj!r}",
+            )
+        )
     if len(subj) > cfg["subject_max"]:
-        out.append(Finding("message", "", f"subject is {len(subj)} chars; keep it under {cfg['subject_max']}"))
+        out.append(
+            Finding(
+                "message", "", f"subject is {len(subj)} chars; keep it under {cfg['subject_max']}"
+            )
+        )
     if subj.endswith("."):
         out.append(Finding("message", "", "subject must not end with a period"))
     if len(lines) > 1 and lines[1].strip():
         out.append(Finding("message", "", "second line must be blank"))
-    if push and re.match(r"^(wip|tmp|todo)\b", subj, re.I):
-        out.append(Finding("message", "", "WIP commit: one increment per commit, leaving the tree green"))
+    if push and re.match(r"^(wip|tmp|todo)\b", subj, re.IGNORECASE):
+        out.append(
+            Finding("message", "", "WIP commit: one increment per commit, leaving the tree green")
+        )
     return out
 
 
 # --------------------------------------------------------------------------
 # change-set check (shared by pre-commit, pre-push, CI)
 # --------------------------------------------------------------------------
+
 
 def is_agents(path: str) -> bool:
     return posixpath.basename(path) == "AGENTS.md"
@@ -729,11 +896,21 @@ def check_range(cfg: dict, old: str, new: str) -> list[Finding]:
         base = parts[-1]
 
         if st != "D":
-            if any(fnmatch.fnmatch(path, p) or fnmatch.fnmatch(base, p) for p in cfg["forbidden_paths"]):
-                out.append(Finding("forbidden-path", path, "must not be committed (logs, env files, keys)"))
+            if any(
+                fnmatch.fnmatch(path, p) or fnmatch.fnmatch(base, p) for p in cfg["forbidden_paths"]
+            ):
+                out.append(
+                    Finding("forbidden-path", path, "must not be committed (logs, env files, keys)")
+                )
             kb = blob_size(new, path) / 1024
             if kb > cfg["max_file_kb"]:
-                out.append(Finding("size", path, f"{kb:.0f} KB exceeds {cfg['max_file_kb']} KB; store large artifacts outside git"))
+                out.append(
+                    Finding(
+                        "size",
+                        path,
+                        f"{kb:.0f} KB exceeds {cfg['max_file_kb']} KB; store large artifacts outside git",
+                    )
+                )
 
         if parts[0] == "docs":
             out += check_docs_change(cfg, st, path, parts, old, new, files, today)
@@ -745,7 +922,13 @@ def check_range(cfg: dict, old: str, new: str) -> list[Finding]:
             continue
         if is_agents(path):
             if "TEMPLATE INSTRUCTIONS" in text:
-                out.append(Finding("template", path, "template instructions are still present; fill the template and delete the comment block"))
+                out.append(
+                    Finding(
+                        "template",
+                        path,
+                        "template instructions are still present; fill the template and delete the comment block",
+                    )
+                )
             out += check_agents_budget(path, text, cfg)
             out += check_agent_paths(path, text, files, dirs, cfg)
         if is_living(path, cfg) and path not in cfg["lint_exempt_files"]:
@@ -753,7 +936,11 @@ def check_range(cfg: dict, old: str, new: str) -> list[Finding]:
         if parts[0] == "docs" or is_agents(path):
             out += check_links(path, text, files, dirs)
 
-    added_living = [p for s, p in changes if s == "A" and p.endswith(".md") and is_living(p, cfg) and not is_agents(p)]
+    added_living = [
+        p
+        for s, p in changes
+        if s == "A" and p.endswith(".md") and is_living(p, cfg) and not is_agents(p)
+    ]
     if added_living:
         out += check_orphans(cfg, new, files, added_living)
     if any(p.startswith("docs/") for _, p in changes):
@@ -769,30 +956,62 @@ def check_range(cfg: dict, old: str, new: str) -> list[Finding]:
 
 
 def secret_findings(cfg: dict, line: str, path: str = "", ln: int = 0) -> list[Finding]:
-    if any(re.search(rx, line) for rx in cfg["secret_allow"]) or not any(rx.search(line) for rx in SECRET_RX):
+    if any(re.search(rx, line) for rx in cfg["secret_allow"]) or not any(
+        rx.search(line) for rx in SECRET_RX
+    ):
         return []
-    return [Finding("secrets", path, "looks like a secret or credential (waive a false positive via secret_allow in .githooks/config.toml)", "error", ln)]
+    return [
+        Finding(
+            "secrets",
+            path,
+            "looks like a secret or credential (waive a false positive via secret_allow in .githooks/config.toml)",
+            "error",
+            ln,
+        )
+    ]
 
 
 def check_docs_change(cfg, st, path, parts, old, new, files, today) -> list[Finding]:
     out: list[Finding] = []
     if len(parts) == 2:
         if st == "A" and parts[1] not in cfg["docs_root_files"]:
-            out.append(Finding("docs-layout", path, f"files directly under docs/ must be one of {cfg['docs_root_files']}; use a subdirectory"))
+            out.append(
+                Finding(
+                    "docs-layout",
+                    path,
+                    f"files directly under docs/ must be one of {cfg['docs_root_files']}; use a subdirectory",
+                )
+            )
         return out
     d = parts[1]
     if d not in cfg["docs_dirs"]:
         if st == "A":
-            out.append(Finding("docs-layout", path, f"unknown docs directory '{d}'; known: {cfg['docs_dirs']} (extend docs_dirs deliberately)"))
+            out.append(
+                Finding(
+                    "docs-layout",
+                    path,
+                    f"unknown docs directory '{d}'; known: {cfg['docs_dirs']} (extend docs_dirs deliberately)",
+                )
+            )
         return out
     kind = IMMUTABLE.get(d)
     if kind:
         if st in ("D", "T"):
-            out.append(Finding("immutable", path, "records are never deleted or retyped; supersede with a new record"))
+            out.append(
+                Finding(
+                    "immutable",
+                    path,
+                    "records are never deleted or retyped; supersede with a new record",
+                )
+            )
         elif st == "M":
             before, after = show(old, path), show(new, path)
             if before is not None and after is not None:
-                msg = judge_adr_edit(before, after) if kind == "adr" else judge_dated_edit(before, after)
+                msg = (
+                    judge_adr_edit(before, after)
+                    if kind == "adr"
+                    else judge_dated_edit(before, after)
+                )
                 if msg:
                     out.append(Finding("immutable", path, msg))
                 else:
@@ -800,9 +1019,19 @@ def check_docs_change(cfg, st, path, parts, old, new, files, today) -> list[Find
     if st == "A" or (st == "M" and d == "design"):
         if st == "A":
             for e in validate_name(d, parts[2:], today):
-                out.append(Finding("docs-layout" if re.search(r"flat|markdown|index", e) else "docs-naming", path, e))
+                out.append(
+                    Finding(
+                        "docs-layout" if re.search(r"flat|markdown|index", e) else "docs-naming",
+                        path,
+                        e,
+                    )
+                )
         text = show(new, path)
-        if text is not None and path.endswith(".md") and posixpath.basename(path).lower() not in ("readme.md", "index.md"):
+        if (
+            text is not None
+            and path.endswith(".md")
+            and posixpath.basename(path).lower() not in ("readme.md", "index.md")
+        ):
             for e in validate_record(d, parts[-1], text):
                 out.append(Finding("docs-structure", path, e))
             if d == "postmortems":
@@ -813,13 +1042,21 @@ def check_docs_change(cfg, st, path, parts, old, new, files, today) -> list[Find
     return out
 
 
-def check_supersession(path: str, kind: str, before: str, after: str, files: set[str]) -> list[Finding]:
+def check_supersession(
+    path: str, kind: str, before: str, after: str, files: set[str]
+) -> list[Finding]:
     out: list[Finding] = []
     for line in after.splitlines():
         m = re.match(r"^Superseded by: ([\w.\-]+\.md)\s*$", line)
         if m and posixpath.join(posixpath.dirname(path), m[1]) not in files:
-            out.append(Finding("docs-structure", path, f"'Superseded by' target {m[1]} does not exist in the same directory"))
-        m = re.match(r"^Status:\s*superseded by (\d{4})\s*$", line, re.I)
+            out.append(
+                Finding(
+                    "docs-structure",
+                    path,
+                    f"'Superseded by' target {m[1]} does not exist in the same directory",
+                )
+            )
+        m = re.match(r"^Status:\s*superseded by (\d{4})\s*$", line, re.IGNORECASE)
         if m and not any(f.startswith(f"docs/adr/{m[1]}-") for f in files):
             out.append(Finding("docs-structure", path, f"superseding ADR {m[1]} does not exist"))
     return out
@@ -827,7 +1064,9 @@ def check_supersession(path: str, kind: str, before: str, after: str, files: set
 
 def check_orphans(cfg: dict, new: str, files: set[str], added: list[str]) -> list[Finding]:
     """New living docs must be reachable by links from AGENTS.md or docs/README.md (transitively)."""
-    seeds = [p for p in files if is_agents(p)] + (["docs/README.md"] if "docs/README.md" in files else [])
+    seeds = [p for p in files if is_agents(p)] + (
+        ["docs/README.md"] if "docs/README.md" in files else []
+    )
     seen, queue = set(seeds), list(seeds)
     while queue:
         p = queue.pop()
@@ -838,8 +1077,16 @@ def check_orphans(cfg: dict, new: str, files: set[str], added: list[str]) -> lis
             if tgt in files and tgt.endswith(".md") and tgt not in seen:
                 seen.add(tgt)
                 queue.append(tgt)
-    return [Finding("docs-orphan", p, "not linked from AGENTS.md, docs/README.md, or any doc reachable from them; unlinked docs are rarely found", "warning")
-            for p in added if p not in seen]
+    return [
+        Finding(
+            "docs-orphan",
+            p,
+            "not linked from AGENTS.md, docs/README.md, or any doc reachable from them; unlinked docs are rarely found",
+            "warning",
+        )
+        for p in added
+        if p not in seen
+    ]
 
 
 def check_docs_index(cfg: dict, new: str, files: set[str]) -> list[Finding]:
@@ -850,7 +1097,13 @@ def check_docs_index(cfg: dict, new: str, files: set[str]) -> list[Finding]:
     present = {f.split("/")[1] for f in files if f.startswith("docs/") and f.count("/") >= 2}
     for d in sorted(present):
         if f"{d}/" not in readme:
-            out.append(Finding("docs-index", "docs/README.md", f"does not list '{d}/'; the index must name every docs subdirectory"))
+            out.append(
+                Finding(
+                    "docs-index",
+                    "docs/README.md",
+                    f"does not list '{d}/'; the index must name every docs subdirectory",
+                )
+            )
     return out
 
 
@@ -860,10 +1113,21 @@ def check_adr_numbers(files: set[str]) -> list[Finding]:
         m = re.match(r"^docs/adr/(\d{4})-", f)
         if m:
             nums.setdefault(m[1], []).append(f)
-    out = [Finding("docs-naming", fs[0], f"ADR number {n} is used by {len(fs)} files") for n, fs in nums.items() if len(fs) > 1]
+    out = [
+        Finding("docs-naming", fs[0], f"ADR number {n} is used by {len(fs)} files")
+        for n, fs in nums.items()
+        if len(fs) > 1
+    ]
     ints = sorted(int(n) for n in nums)
     if ints and ints != list(range(ints[0], ints[0] + len(ints))):
-        out.append(Finding("docs-naming", "docs/adr", "ADR numbers have a gap; numbers are never reused, so a gap means a deleted ADR", "warning"))
+        out.append(
+            Finding(
+                "docs-naming",
+                "docs/adr",
+                "ADR numbers have a gap; numbers are never reused, so a gap means a deleted ADR",
+                "warning",
+            )
+        )
     return out
 
 
@@ -871,16 +1135,22 @@ def check_adr_numbers(files: set[str]) -> list[Finding]:
 # commands
 # --------------------------------------------------------------------------
 
+
 def report(findings: list[Finding]) -> int:
     allow = {x.strip() for x in os.environ.get("GITHOOKS_ALLOW", "").split(",") if x.strip()}
     errors = 0
     for f in findings:
         if f.severity == "error" and f.check in allow and f.check not in NON_OVERRIDABLE:
-            f = Finding(f.check, f.path, f.msg + " (overridden by GITHOOKS_ALLOW)", "warning", f.line)
+            f = Finding(
+                f.check, f.path, f.msg + " (overridden by GITHOOKS_ALLOW)", "warning", f.line
+            )
         print(f, file=sys.stderr)
         errors += f.severity == "error"
     if errors:
-        print(f"\n{errors} error(s). Fix the cause; do not bypass with --no-verify unless the human asked.", file=sys.stderr)
+        print(
+            f"\n{errors} error(s). Fix the cause; do not bypass with --no-verify unless the human asked.",
+            file=sys.stderr,
+        )
     return 1 if errors else 0
 
 
@@ -907,7 +1177,10 @@ def cmd_commit_msg(cfg: dict, msg_file: str) -> int:
 
 
 def commit_findings(cfg: dict, sha: str) -> list[Finding]:
-    out = [Finding(f.check, sha[:10], f.msg, f.severity) for f in check_message(cfg, git("log", "-1", "--format=%B", sha), push=True)]
+    out = [
+        Finding(f.check, sha[:10], f.msg, f.severity)
+        for f in check_message(cfg, git("log", "-1", "--format=%B", sha), push=True)
+    ]
     an, ae = git("log", "-1", "--format=%an%x00%ae", sha).strip().split("\0")
     return out + author_findings(cfg, f"{an} <{ae}>", sha[:10])
 
@@ -921,7 +1194,7 @@ def cmd_pre_push(cfg: dict, remote: str) -> int:
         if len(p) != 4 or not p[2].startswith("refs/heads/"):
             continue
         _, lsha, rref, rsha = p
-        branch = rref[len("refs/heads/"):]
+        branch = rref[len("refs/heads/") :]
         protected = branch in cfg["protected_branches"]
         if lsha == ZERO:
             if protected:
@@ -933,7 +1206,14 @@ def cmd_pre_push(cfg: dict, remote: str) -> int:
             if git_ok("merge-base", "--is-ancestor", rsha, lsha):
                 base = rsha
             else:
-                findings.append(Finding("push", "", f"non-fast-forward push to {branch} (force-push)", "error" if protected else "warning"))
+                findings.append(
+                    Finding(
+                        "push",
+                        "",
+                        f"non-fast-forward push to {branch} (force-push)",
+                        "error" if protected else "warning",
+                    )
+                )
                 mb = run("merge-base", rsha, lsha).stdout.strip()
                 base = mb or empty_tree()
             commits = git("rev-list", "--reverse", f"{base}..{lsha}").split()
@@ -945,16 +1225,22 @@ def cmd_pre_push(cfg: dict, remote: str) -> int:
         for c in commits:
             findings += commit_findings(cfg, c)
         if commits:
-            findings += check_range(cfg, base, lsha)
+            findings += check_range(cfg, base or empty_tree(), lsha)
         pushing_head = pushing_head or lsha == head
     rc = report(findings)
     if rc:
         return rc
     if cfg["gate_command"]:
         if not pushing_head:
-            print("warning[gate] gate not run: the pushed commit is not the checked-out HEAD", file=sys.stderr)
+            print(
+                "warning[gate] gate not run: the pushed commit is not the checked-out HEAD",
+                file=sys.stderr,
+            )
         elif subprocess.call(cfg["gate_command"], cwd=ROOT):
-            print("error[gate] the gate failed; the pushed commit must leave the tree green", file=sys.stderr)
+            print(
+                "error[gate] the gate failed; the pushed commit must leave the tree green",
+                file=sys.stderr,
+            )
             return 1
     return 0
 
@@ -996,22 +1282,32 @@ def load_config() -> dict:
 # self-test: the pure checks, each with a case that must fail and one that must pass
 # --------------------------------------------------------------------------
 
+
 def self_test() -> int:
     cfg = dict(DEFAULTS)
     old = "# T\n\nQuestion: q\nResult: r\n"
     assert judge_dated_edit(old, old) is not None
     assert judge_dated_edit(old, old.replace("r\n", "x\n")) is not None
     assert judge_dated_edit(old, old + "more\n") is not None
-    assert judge_dated_edit(old, "# T\nSuperseded by: 2026-10-12_new_thing_here.md\n\nQuestion: q\nResult: r\n") is None
+    assert (
+        judge_dated_edit(
+            old, "# T\nSuperseded by: 2026-10-12_new_thing_here.md\n\nQuestion: q\nResult: r\n"
+        )
+        is None
+    )
     assert judge_dated_edit(old, "# T\nSuperseded by: x\n\nQuestion: q\nResult: r\n") is not None
-    assert judge_dated_edit(old + "a\nb\nc\n", old + "a\nb\nc\nSuperseded by: a.md\n") is not None  # not near the top
+    assert (
+        judge_dated_edit(old + "a\nb\nc\n", old + "a\nb\nc\nSuperseded by: a.md\n") is not None
+    )  # not near the top
     adr = "# 0001: x\n\nStatus: accepted\nDate: 2026-10-12\n\n## Context\nc\n"
     assert judge_adr_edit(adr, adr) is None
     assert judge_adr_edit(adr, adr.replace("accepted", "superseded by 0002")) is None
     assert judge_adr_edit(adr, adr.replace("accepted", "bogus")) is not None
     assert judge_adr_edit(adr, adr.replace("\nc\n", "\nd\n")) is not None
     today = dt.date(2026, 10, 12)
-    assert validate_name("performance", ["2026-10-10_parser_throughput_vs_baseline.md"], today) == []
+    assert (
+        validate_name("performance", ["2026-10-10_parser_throughput_vs_baseline.md"], today) == []
+    )
     assert validate_name("performance", ["2026-10-10_results.md"], today)
     assert validate_name("performance", ["2026-13-10_a_b_c.md"], today)
     assert validate_name("performance", ["2027-01-01_a_b_c.md"], today)
@@ -1029,9 +1325,24 @@ def self_test() -> int:
     assert validate_record("performance", "x.md", perf) == []
     assert validate_record("performance", "x.md", perf.replace("- Timing: t\n", ""))
     assert validate_record("performance", "x.md", perf.replace("- Code: c", "- Code: <rev>"))
-    assert validate_record("performance", "x.md", perf.replace("## Data\nd\n\n## Confounds\nc\n", "## Confounds\nc\n\n## Data\nd\n"))
-    assert validate_record("adr", "0001-x.md", adr + "\n## Decision\nd\n\n## Consequences\nc\n\n## Alternatives considered\na\n") == []
-    assert validate_record("adr", "0002-x.md", adr + "\n## Decision\nd\n\n## Consequences\nc\n\n## Alternatives considered\na\n")
+    assert validate_record(
+        "performance",
+        "x.md",
+        perf.replace("## Data\nd\n\n## Confounds\nc\n", "## Confounds\nc\n\n## Data\nd\n"),
+    )
+    assert (
+        validate_record(
+            "adr",
+            "0001-x.md",
+            adr + "\n## Decision\nd\n\n## Consequences\nc\n\n## Alternatives considered\na\n",
+        )
+        == []
+    )
+    assert validate_record(
+        "adr",
+        "0002-x.md",
+        adr + "\n## Decision\nd\n\n## Consequences\nc\n\n## Alternatives considered\na\n",
+    )
     assert validate_record("design", "x.md", "# d\n\nStatus: Proposed\n") == []
     assert validate_record("design", "x.md", "# d\n\nStatus: Implemented\n")
     # postmortems: Class and Tags required, Timeline optional, Recurrence of validated against existing files
@@ -1042,25 +1353,64 @@ def self_test() -> int:
     no_timeline = pm.replace("## Timeline\nt\n\n", "")
     assert validate_record("postmortems", "x.md", pm) == []
     assert validate_record("postmortems", "x.md", no_timeline) == []
-    assert validate_record("postmortems", "x.md", pm.replace("## Timeline\nt\n", "## Timeline\n<events>\n"))  # present means filled
+    assert validate_record(
+        "postmortems", "x.md", pm.replace("## Timeline\nt\n", "## Timeline\n<events>\n")
+    )  # present means filled
     assert validate_record("postmortems", "x.md", pm.replace("Class: bug\n", ""))
     assert validate_record("postmortems", "x.md", pm.replace("Class: bug", "Class: sloppy"))
-    assert validate_record("postmortems", "x.md", pm.replace("Class: bug", "Class: <missing-rule | bug>"))
+    assert validate_record(
+        "postmortems", "x.md", pm.replace("Class: bug", "Class: <missing-rule | bug>")
+    )
     assert validate_record("postmortems", "x.md", pm.replace("Tags: gofmt ci\n", ""))
     assert validate_record("postmortems", "x.md", pm.replace("Tags: gofmt ci", "Tags: <keywords>"))
     assert validate_record("postmortems", "x.md", pm.replace("Status: draft", "Status: done"))
-    assert validate_record("postmortems", "x.md", no_timeline.replace("## Impact\ni\n\n## Root cause\nr\n", "## Root cause\nr\n\n## Impact\ni\n"))
-    assert validate_record("postmortems", "x.md", pm.replace("## Impact\ni\n\n", ""))  # required sections stay required
+    assert validate_record(
+        "postmortems",
+        "x.md",
+        no_timeline.replace(
+            "## Impact\ni\n\n## Root cause\nr\n", "## Root cause\nr\n\n## Impact\ni\n"
+        ),
+    )
+    assert validate_record(
+        "postmortems", "x.md", pm.replace("## Impact\ni\n\n", "")
+    )  # required sections stay required
     prior = "2026-10-01_forgot_gofmt_before_commit.md"
     pm_files = {f"docs/postmortems/{prior}"}
     assert check_recurrence(pm, pm_files) == []
-    assert check_recurrence(pm.replace("Tags: gofmt ci\n", f"Tags: gofmt ci\nRecurrence of: {prior}\n"), pm_files) == []
-    assert check_recurrence(pm.replace("Tags: gofmt ci\n", f"Tags: gofmt ci\nRecurrence of: {prior}\n"), set())
-    assert check_recurrence(pm.replace("Tags: gofmt ci\n", "Tags: gofmt ci\nRecurrence of: notes.md\n"), pm_files)
-    assert check_recurrence(pm.replace("Tags: gofmt ci\n", "Tags: gofmt ci\nRecurrence of: none\n"), pm_files) == []
-    assert check_recurrence(pm.replace("Tags: gofmt ci\n", "Tags: gofmt ci\nRecurrence of: <earlier file, if any>\n"), pm_files) == []
+    assert (
+        check_recurrence(
+            pm.replace("Tags: gofmt ci\n", f"Tags: gofmt ci\nRecurrence of: {prior}\n"), pm_files
+        )
+        == []
+    )
+    assert check_recurrence(
+        pm.replace("Tags: gofmt ci\n", f"Tags: gofmt ci\nRecurrence of: {prior}\n"), set()
+    )
+    assert check_recurrence(
+        pm.replace("Tags: gofmt ci\n", "Tags: gofmt ci\nRecurrence of: notes.md\n"), pm_files
+    )
+    assert (
+        check_recurrence(
+            pm.replace("Tags: gofmt ci\n", "Tags: gofmt ci\nRecurrence of: none\n"), pm_files
+        )
+        == []
+    )
+    assert (
+        check_recurrence(
+            pm.replace(
+                "Tags: gofmt ci\n", "Tags: gofmt ci\nRecurrence of: <earlier file, if any>\n"
+            ),
+            pm_files,
+        )
+        == []
+    )
     bad = lint_text("AGENTS.md", "Fixed in abc1234f.\nSuperseded rule.\n~~old~~\n13x slower\n", cfg)
-    assert {f.msg.split(":")[0] for f in bad} >= {"sha", "superseded", "strikethrough", "measurement"}
+    assert {f.msg.split(":")[0] for f in bad} >= {
+        "sha",
+        "superseded",
+        "strikethrough",
+        "measurement",
+    }
     assert lint_text("AGENTS.md", "`abc1234f` is code\n", cfg)  # SHAs are caught inside code spans
     assert not lint_text("AGENTS.md", "```\nSuperseded abc1234f\n```\n", cfg)
     assert not lint_text("AGENTS.md", "## Documentation hygiene\nSuperseded, Corrected\n", cfg)
@@ -1076,31 +1426,51 @@ def self_test() -> int:
     assert check_message(cfg, "Feat: add parser\n")
     assert check_message(cfg, "feat: add parser.\n")
     assert check_message(cfg, "feat: add parser\nbody\n")
-    assert check_message(cfg, "fixup! feat: x\n") == [] and check_message(cfg, "fixup! feat: x\n", push=True)
+    assert check_message(cfg, "fixup! feat: x\n") == [] and check_message(
+        cfg, "fixup! feat: x\n", push=True
+    )
     assert check_message(cfg, "Merge branch 'x'\n") == []
     big = "# A\n" + "\n".join(f"line {i}" for i in range(400)) + "\n"
     assert [f for f in check_agents_budget("AGENTS.md", big, cfg) if f.severity == "error"]
     assert not check_agents_budget("AGENTS.md", "# A\nshort\n", cfg)
     gotchas = "# A\n## Gotchas (core)\n" + "\n".join("row" for _ in range(40)) + "\n## Next\nx\n"
     assert any("Gotchas" in f.msg for f in check_agents_budget("AGENTS.md", gotchas, cfg))
-    selfimp = "# A\n## Self-improvement (core)\n" + "\n".join("rule" for _ in range(80)) + "\n## Next\nx\n"
+    selfimp = (
+        "# A\n## Self-improvement (core)\n"
+        + "\n".join("rule" for _ in range(80))
+        + "\n## Next\nx\n"
+    )
     assert any("Self-improvement" in f.msg for f in check_agents_budget("AGENTS.md", selfimp, cfg))
-    assert not any("Self-improvement" in f.msg for f in check_agents_budget("AGENTS.md", "# A\n## Self-improvement (core)\nok\n", cfg))
+    assert not any(
+        "Self-improvement" in f.msg
+        for f in check_agents_budget("AGENTS.md", "# A\n## Self-improvement (core)\nok\n", cfg)
+    )
     wl = "## Layout\n### Where to look\n| a | b |\n|---|---|\n" + "| x | y |\n" * 16 + "## Next\n"
     assert where_to_look_rows(wl) == 16
     assert any("Where to look" in f.msg for f in check_agents_budget("AGENTS.md", wl, cfg))
     assert any("bytes" in f.msg for f in check_agents_budget("AGENTS.md", "x" * 40000, cfg))
-    assert link_targets("docs/README.md", "[g](guides/a.md) `docs/b.md` ```\n`c.md`\n```\n") >= {"docs/guides/a.md", "docs/b.md"}
+    assert link_targets("docs/README.md", "[g](guides/a.md) `docs/b.md` ```\n`c.md`\n```\n") >= {
+        "docs/guides/a.md",
+        "docs/b.md",
+    }
     assert "docs/c.md" not in link_targets("docs/README.md", "```\n`c.md`\n```\n")
     files = {"scripts/check.sh", "docs/README.md"}
     dirs = {"scripts", "docs"}
     assert not check_agent_paths("AGENTS.md", "run `./scripts/check.sh`\n", files, dirs, cfg)
     assert check_agent_paths("AGENTS.md", "run `./scripts/gone.sh`\n", files, dirs, cfg)
-    assert check_agent_paths("AGENTS.md", "```sh\n./scripts/gone.sh   # gate\n```\n", files, dirs, cfg)
-    assert not check_agent_paths("AGENTS.md", "see `CI/CD` and `docs/<dir>/x.md`\n", files, dirs, cfg)
+    assert check_agent_paths(
+        "AGENTS.md", "```sh\n./scripts/gone.sh   # gate\n```\n", files, dirs, cfg
+    )
+    assert not check_agent_paths(
+        "AGENTS.md", "see `CI/CD` and `docs/<dir>/x.md`\n", files, dirs, cfg
+    )
     assert check_links("docs/a.md", "[x](missing.md)\n", files, dirs)
-    assert not check_links("docs/a.md", "[x](README.md) [y](https://e.com) [z](#top)\n", files, dirs)
-    fake = "tok" + "en = " + chr(34) + "example-value-" + "0123456789" + chr(34)  # built at runtime: not a literal secret
+    assert not check_links(
+        "docs/a.md", "[x](README.md) [y](https://e.com) [z](#top)\n", files, dirs
+    )
+    fake = (
+        "tok" + "en = " + chr(34) + "example-value-" + string.digits + chr(34)
+    )  # built at runtime: not a literal secret
     assert secret_findings(cfg, fake)
     assert not secret_findings(dict(cfg, secret_allow=["example-value"]), fake)
     print("self-test ok")
