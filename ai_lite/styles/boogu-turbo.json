@@ -3,8 +3,10 @@
     "version": 2,
     "architecture": "auto",
     "checkpoints": [
-        "boogu_image_turbo_fp8_scaled.safetensors",
         "boogu_image_turbo_hotfix_int8_convrot.safetensors",
+        "boogu_image_turbo_hotfix_bf16.safetensors",
+        "boogu_image_turbo_hotfix_nvfp4.safetensors",
+        "boogu_image_turbo_fp8_scaled.safetensors",
         "boogu_image_turbo_bf16.safetensors",
         "boogu_image_turbo_nvfp4.safetensors"
     ],
