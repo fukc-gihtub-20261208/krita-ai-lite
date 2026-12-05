@@ -384,7 +384,6 @@
     "Jobs": "Задачи",
     "Overwrite Workflow": "Перезаписать рабочий процесс",
     "A workflow named '{name}' already exists. Do you want to overwrite it?": "Рабочий процесс с именем '{name}' уже существует. Вы хотите перезаписать его?",
-    "Layers": "Слои",
     "The following ComfyUI custom nodes are missing or too old": "Отсутствуют или устарели пользовательские узлы ComfyUI",
     "Selection Blend": "Смешение выделения",
     "Transition area for alpha blending the result image": "Область перехода для альфа-смешения итогового изображения",

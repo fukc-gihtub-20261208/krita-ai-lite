@@ -384,7 +384,6 @@
     "Jobs": "任務數",
     "Overwrite Workflow": "覆蓋工作流程",
     "A workflow named '{name}' already exists. Do you want to overwrite it?": "名為 '{name}' 的工作流程已存在。您想要覆蓋它嗎？",
-    "Layers": "圖層數",
     "The following ComfyUI custom nodes are missing or too old": "以下 ComfyUI 自訂節點缺失或過舊",
     "Selection Blend": "選取範圖向內透明混合",
     "Transition area for alpha blending the result image": "結果影像的透明混合過渡區域",

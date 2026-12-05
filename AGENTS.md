@@ -118,7 +118,7 @@ python scripts/design.py --exit           # UI smoke check; --script ui.py drive
 | `ai_lite/backend/` | ComfyUI client, `api.py` (see decision 3), `workflow.py`, `resources.py` (model catalog and feature *detection* only, never downloads) |
 | `ai_lite/model/` and `ai_lite/ui/` | Observable app state and Qt widgets, mostly 1:1 by filename. UI and model may use backend; backend must never import ui or model |
 | `ai_lite/*.py` | Krita wrappers and persistence: `document.py`, `persistence.py`, `settings.py`, `style.py`, `image.py`, `text.py` |
-| `ai_lite/styles/`, `ai_lite/presets/` | Style JSON, model and control presets: data only, no logic |
+| `ai_lite/styles/`, `ai_lite/presets/` | Style JSON; control and sampler presets: data only, no logic |
 | `ai_lite/language/` | Generated translations; edit source strings instead |
 | `ai_lite/websockets/`, `ai_lite/debugpy/` | Vendored git submodules; never edit |
 | `scripts/typeshed/krita.pyi` | Krita API stubs used for type checking |
@@ -131,7 +131,7 @@ python scripts/design.py --exit           # UI smoke check; --script ui.py drive
 | changing what a generation request can express | `ai_lite/backend/api.py`, then `ai_lite/backend/workflow.py` |
 | changing workflow output | `ai_lite/backend/workflow.py` and `tests/test_workflow.py` |
 | using Krita's Python API | `scripts/typeshed/krita.pyi` |
-| adding a model or resource | `ai_lite/backend/resources.py`, `ai_lite/presets/models.json`, `tests/test_resources.py` |
+| adding a model or resource | `ai_lite/backend/resources.py` (`search_paths`, required IDs) |
 | scripting the UI in tests | `scripts/uitest.py` via `python scripts/design.py --script` |
 | writing model/UI tests | `tests/mock/client.py` for the backend double |
 | touching translations | `scripts/translation.py` |

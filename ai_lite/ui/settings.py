@@ -140,13 +140,14 @@ class ConnectionSettings(SettingsTab):
 
     def _show_missing_resources(self, res: MissingResources, state: ConnectionState):
         def model_name(id: ResourceId, with_file=False):
-            if res := resources.find_resource(id):
-                if with_file:
-                    return f"{res.name} ({', '.join(f.name for f in res.files)})"
-                return res.name
             if isinstance(id.identifier, str):
-                return f"{id.kind.value} {id.identifier}"
-            return f"{id.kind.value} {id.identifier.value}"
+                base = f"{id.kind.value} {id.identifier}"
+            else:
+                base = f"{id.kind.value} {id.identifier.value}"
+            if with_file:
+                if patterns := resources.search_path(id.kind, id.arch, id.identifier):
+                    return f"{base}: {', '.join(patterns)}"
+            return base
 
         text = ""
         if isinstance(res.missing, list):

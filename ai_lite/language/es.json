@@ -384,7 +384,6 @@
     "Jobs": null,
     "Overwrite Workflow": null,
     "A workflow named '{name}' already exists. Do you want to overwrite it?": null,
-    "Layers": null,
     "The following ComfyUI custom nodes are missing or too old": null,
     "Selection Blend": null,
     "Transition area for alpha blending the result image": null,

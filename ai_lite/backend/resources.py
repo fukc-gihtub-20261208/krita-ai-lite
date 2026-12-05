@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from enum import Enum
-from itertools import chain
-from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 # Version identifier for all the resources defined here. This is used as the server version.
 # It usually follows the plugin version, but not all new plugin versions also require a server update.
@@ -410,167 +407,6 @@ class ResourceId(NamedTuple):
         return ResourceId(kind, arch, identifier)
 
 
-class ModelFile(NamedTuple):
-    path: Path
-    url: str
-    id: ResourceId
-    sha256: str | None = None
-
-    @property
-    def name(self):
-        return self.path.name
-
-    @staticmethod
-    def parse(data: dict[str, Any], parent_id: ResourceId):
-        id = ResourceId.parse(data.get("id", parent_id.string))
-        sha256 = data.get("sha256", None)
-        return ModelFile(Path(data["path"]), data["url"], id, sha256)
-
-    def as_dict(self, with_id=True):
-        result = {
-            "id": self.id.string,
-            "path": str(self.path.as_posix()),
-            "url": self.url,
-        }
-        if not with_id:
-            del result["id"]
-        if self.sha256:
-            result["sha256"] = self.sha256
-        return result
-
-
-class ModelResource(NamedTuple):
-    name: str
-    id: ResourceId
-    files: list[ModelFile]
-    alternatives: list[Path] | None = None  # for backwards compatibility
-
-    @property
-    def filename(self):
-        assert len(self.files) == 1
-        return self.files[0].name
-
-    @property
-    def folder(self):
-        return self.files[0].path.parent
-
-    @property
-    def url(self):
-        assert len(self.files) == 1
-        return self.files[0].url
-
-    def exists_in(self, path: Path):
-        exact = all((path / file.path).exists() for file in self.files)
-        alt = self.alternatives is not None and any((path / f).exists() for f in self.alternatives)
-        return exact or alt
-
-    @property
-    def kind(self):
-        return self.id.kind
-
-    @property
-    def arch(self):
-        return self.id.arch
-
-    @property
-    def file_id(self):
-        return self.files[0].url  # unique identifier for the file(s)
-
-    def __hash__(self):
-        return hash(self.id)
-
-    def as_dict(self, ids: list[ResourceId] | None = None):
-        if ids is None:
-            id = self.id.string
-        elif len(ids) == 1:
-            id = ids[0].string
-        else:
-            id = [id.string for id in ids]
-        result = {
-            "id": id,
-            "name": self.name,
-            "files": [f.as_dict(len(self.files) > 1) for f in self.files],
-        }
-        if self.alternatives:
-            result["alternatives"] = [str(p.as_posix()) for p in self.alternatives]
-        return result
-
-    @staticmethod
-    def as_list(models: Sequence[ModelResource]):
-        result = []
-        i = 0
-        while i < len(models):
-            m = models[i]
-            ids = [m.id]
-            for j in range(i + 1, len(models)):
-                if m.name == models[j].name:
-                    ids.append(models[j].id)
-                else:
-                    break
-            result.append(m.as_dict(ids))
-            i += len(ids)
-        return result
-
-    @staticmethod
-    def from_dict(data: dict[str, Any]):
-        id_list = data["id"]
-        if not isinstance(id_list, list):
-            id_list = [id_list]
-        for id_str in id_list:
-            id = ResourceId.parse(id_str)
-            files = [ModelFile.parse(f, id) for f in data["files"]]
-            alternatives = [Path(p) for p in data.get("alternatives", [])]
-            yield ModelResource(data["name"], id, files, alternatives)
-
-    @staticmethod
-    def from_list(data: list[dict[str, Any]]):
-        return [m for d in data for m in ModelResource.from_dict(d)]
-
-
-_models_file = Path(__file__).parent.parent / "presets" / "models.json"
-_models_dict = json.loads(_models_file.read_text())
-
-required_models = ModelResource.from_list(_models_dict["required"])
-default_checkpoints = ModelResource.from_list(_models_dict["checkpoints"])
-upscale_models = ModelResource.from_list(_models_dict["upscale"])
-optional_models = ModelResource.from_list(_models_dict["optional"])
-prefetch_models = ModelResource.from_list(_models_dict["prefetch"])
-deprecated_models = ModelResource.from_list(_models_dict["deprecated"])
-
-all_resources = (
-    [n.name for n in required_custom_nodes]
-    + [m.id.string for m in required_models]
-    + [c.id.string for c in default_checkpoints]
-    + [m.id.string for m in upscale_models]
-    + [m.id.string for m in optional_models]
-)
-
-
-def all_models(include_deprecated=False):
-    result = chain(
-        required_models,
-        optional_models,
-        default_checkpoints,
-        upscale_models,
-        prefetch_models,
-    )
-    if include_deprecated:
-        result = chain(result, deprecated_models)
-    return result
-
-
-def find_resource(id: ResourceId, include_deprecated=False):
-    return next(
-        (m for m in all_models(include_deprecated) if any(f.id == id for f in m.files)), None
-    )
-
-
-def get_resource(id: ResourceId, include_deprecated=False):
-    if resource := find_resource(id, include_deprecated):
-        return resource
-    raise ValueError(f"Resource {id.string} not found")
-
-
 def search_path(kind: ResourceKind, arch: Arch, identifier: ControlMode | UpscalerName | str):
     return search_paths.get(resource_id(kind, arch, identifier), None)
 
@@ -674,9 +510,3 @@ required_resource_ids = {
     ResourceId(ResourceKind.text_encoder, Arch.minimax_h3, "qwen3vl_32b_minimax"),
     ResourceId(ResourceKind.vae, Arch.minimax_h3, "default"),
 }
-
-recommended_resource_ids = [
-    ResourceId(ResourceKind.model_patch, Arch.zimage, ControlMode.universal),
-    ResourceId(ResourceKind.model_patch, Arch.zimage, ControlMode.blur),
-]
-recommended_models = [get_resource(rid) for rid in recommended_resource_ids]

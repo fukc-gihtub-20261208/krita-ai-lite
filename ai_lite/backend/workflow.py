@@ -1981,6 +1981,6 @@ def _check_inpaint_model(inpaint: InpaintParams | None, arch: Arch, models: Clie
                 res_id = ResourceId(ResourceKind.lora, arch, ControlMode.inpaint)
         if res_id:
             msg = f"No inpaint model found for {arch.value}."
-            if res := resources.find_resource(res_id):
-                msg += f" Missing '{res.filename}' in folder '{res.folder}'."
+            if patterns := resources.search_path(res_id.kind, res_id.arch, res_id.identifier):
+                msg += " Missing model matching: " + ", ".join(patterns) + "."
             raise ValueError(msg)

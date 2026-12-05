@@ -384,7 +384,6 @@
     "Jobs": "ジョブ",
     "Overwrite Workflow": "ワークフローを上書き",
     "A workflow named '{name}' already exists. Do you want to overwrite it?": "{name} という名前のワークフローは既に存在します。上書きしますか？",
-    "Layers": "レイヤー",
     "The following ComfyUI custom nodes are missing or too old": "次のComfyUIカスタムノードが見つからないか古すぎます",
     "Selection Blend": "境界線のなじませ",
     "Transition area for alpha blending the result image": "生成された画像を合成する際に、境界線を透過でなじませる領域の幅",

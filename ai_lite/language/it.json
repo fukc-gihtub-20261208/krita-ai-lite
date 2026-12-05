@@ -384,7 +384,6 @@
     "Jobs": "Lavoro",
     "Overwrite Workflow": "Sovrascrivi Workflow",
     "A workflow named '{name}' already exists. Do you want to overwrite it?": "Esiste già un flusso di lavoro denominato '{name}'. Vuoi sovrascriverlo?",
-    "Layers": "Strati",
     "The following ComfyUI custom nodes are missing or too old": "I seguenti nodi personalizzati ComfyUI sono mancanti o troppo vecchi",
     "Selection Blend": "Seleziona Miscelazione",
     "Transition area for alpha blending the result image": "Area di transizione per la fusione alfa dell'immagine risultante",
