@@ -4,6 +4,9 @@
     "architecture": "auto",
     "checkpoints": [
         "Qwen-Image",
+        "qwen_image_2512_bf16.safetensors",
+        "qwen_image_2512_fp8_e4m3fn.safetensors",
+        "qwen_image_2512_int8_convrot.safetensors",
         "qwen_image_bf16.safetensors",
         "qwen_image_fp8_e4m3fn.safetensors"
     ],
