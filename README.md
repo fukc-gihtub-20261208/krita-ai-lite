@@ -1,8 +1,22 @@
 # AI Image Generation for Krita (lite)
 
 A Krita plugin that generates images with diffusion models, connecting to a **ComfyUI server you
-run yourself**. This is a lightweight fork of [krita-ai-diffusion](https://github.com/Acly/krita-ai-diffusion):
+run yourself**. This is a fork of [krita-ai-diffusion](https://github.com/Acly/krita-ai-diffusion):
 it has no managed server installer, no model downloads, no online service, and no self-updates.
+
+Goals:
+
+- Support more newer models
+- Retain the old UI from krita-ai-diffusion v1.54.0-pre
+
+Non-goals:
+
+- Cloud support
+- Bundling a ComfyUI server
+- In-plugin model downloads
+- An NSFW filter
+- Automatic plugin updates
+- Support for obsolete models (SD 1.5, SDXL, Flux.1, etc.)
 
 ## Requirements
 
@@ -12,9 +26,10 @@ it has no managed server installer, no model downloads, no online service, and n
   - [IP-Adapter](https://github.com/cubiq/ComfyUI_IPAdapter_plus)
   - [ComfyUI-Tooling-Nodes](https://github.com/Acly/comfyui-tooling-nodes)
   - [ComfyUI Inpaint Nodes](https://github.com/Acly/comfyui-inpaint-nodes)
-- Model files for the base models you want to generate with (Flux, Illustrious, Qwen Image,
-  Z-Image, etc.). When you connect, the Connection tab lists exactly which models are missing for
-  each base model it detects, and the plugin's `client.log` has the details.
+- Model files for the base models you want to generate with (Flux 2/3, Qwen Image, Z-Image,
+  Krea 2, Boogu, Fibo, MOSS, Anima, JoyAI, MiniMax H3, etc.). When you connect, the Connection
+  tab lists exactly which models are missing for each base model it detects, and the plugin's
+  `client.log` has the details.
 
 ## Installation
 

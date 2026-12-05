@@ -28,8 +28,9 @@ disagree, this fork is right.
 **Non-goals.** Not built, not planned, not tabled; code, settings, presets, or tests for them do not
 belong in this tree: a hosted/online generation service, a bundled ComfyUI server (installing,
 launching, upgrading, uninstalling it), downloading models from within the plugin, an NSFW filter,
-plugin self-updates, links pointing at the upstream project (docs site, GitHub, Discord), and SD1.5
-and SDXL support. Changing scope means editing this list first, in its own commit, with the reason.
+plugin self-updates, links pointing at the upstream project (docs site, GitHub, Discord), and
+support for obsolete models. Changing scope means editing this list first, in its own commit,
+with the reason.
 
 ## Decisions that shape everything
 
