@@ -7,7 +7,8 @@
         "flux3-image-klein-bf16.safetensors",
         "flux3-image-klein-nvfp4.safetensors",
         "flux3-image-klein-base-int8-convrot.safetensors",
-        "flux3-image-klein-base-bf16.safetensors"
+        "flux3-image-klein-base-bf16.safetensors",
+        "flux3-image-klein-base-nvfp4.safetensors"
     ],
     "loras": [],
     "style_prompt": "",
