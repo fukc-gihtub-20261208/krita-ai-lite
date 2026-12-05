@@ -16,6 +16,7 @@ Non-goals:
 - In-plugin model downloads
 - An NSFW filter
 - Automatic plugin updates
+- Windows/macOS support (tested on Linux only)
 - Support for obsolete models (SD 1.5, SDXL, Flux.1, etc.)
 
 ## Requirements
