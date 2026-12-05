@@ -33,7 +33,7 @@ NR == 1 { print; next }  # Always print the header
     if (($2 == 0 || $2 == 5) && $3 >= 20) print;
     else if ($3 >= 50) print;
 }
-' ai_diffusion/tags/*.csv
+' ai_lite/tags/*.csv
 ```
 
 # Generation

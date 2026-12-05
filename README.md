@@ -18,7 +18,7 @@ it has no managed server installer, no model downloads, no online service, and n
 
 ## Installation
 
-Copy the `ai_diffusion` folder (with its `websockets` submodule checked out) into Krita's Python
+Copy the `ai_lite` folder (with its `websockets` submodule checked out) into Krita's Python
 plugins directory, then enable the plugin. Run `python install.py` in a checkout of this repository
 to do that automatically (it creates a symlink in Krita's `pykrita` folder).
 

@@ -1,13 +1,13 @@
-"""Tests for polling behavior of LayerManager in ai_diffusion/layer.py."""
+"""Tests for polling behavior of LayerManager in ai_lite/layer.py."""
 
 from __future__ import annotations
 
 from krita import Document
 from PyQt6.QtCore import Qt
 
-from ai_diffusion.eventloop import process_python_events
-from ai_diffusion.image import BlendMode, Bounds, Extent, Image
-from ai_diffusion.layer import LayerManager
+from ai_lite.eventloop import process_python_events
+from ai_lite.image import BlendMode, Bounds, Extent, Image
+from ai_lite.layer import LayerManager
 
 # ---------------------------------------------------------------------------
 # Helpers

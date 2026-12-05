@@ -28,9 +28,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QWidget
 
-from ai_diffusion import eventloop
-from ai_diffusion.model.connection import ConnectionState
-from ai_diffusion.model.root import root
+from ai_lite import eventloop
+from ai_lite.model.connection import ConnectionState
+from ai_lite.model.root import root
 
 WidgetQuery = str | QWidget | Callable[[QWidget], bool]
 

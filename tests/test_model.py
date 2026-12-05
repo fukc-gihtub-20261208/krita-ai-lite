@@ -1,4 +1,4 @@
-"""Tests for ai_diffusion.model.DocumentModel - the document view model that collects UI parameters
+"""Tests for ai_lite.model.DocumentModel - the document view model that collects UI parameters
 and document data and forwards them as WorkflowInput to image generation clients."""
 
 from __future__ import annotations
@@ -13,18 +13,18 @@ from krita import Document as MockKritaDocument
 from krita import Krita, Selection
 from PyQt6.QtCore import QByteArray, Qt
 
-from ai_diffusion.backend.api import WorkflowInput, WorkflowKind
-from ai_diffusion.backend.client import CheckpointInfo, ClientEvent, ClientMessage
-from ai_diffusion.backend.resources import Arch, ControlMode
-from ai_diffusion.document import KritaDocument
-from ai_diffusion.image import BlendMode, Bounds, Extent, Image, ImageCollection
-from ai_diffusion.layer import Layer, LayerType
-from ai_diffusion.model.connection import Connection, ConnectionState
-from ai_diffusion.model.custom_workflow import WorkflowCollection
-from ai_diffusion.model.jobs import Job, JobKind, JobParams, JobRegion, JobState
-from ai_diffusion.model.model import DocumentModel, ErrorKind, ProgressKind, no_error
-from ai_diffusion.settings import ApplyBehavior, ApplyRegionBehavior
-from ai_diffusion.style import Style
+from ai_lite.backend.api import WorkflowInput, WorkflowKind
+from ai_lite.backend.client import CheckpointInfo, ClientEvent, ClientMessage
+from ai_lite.backend.resources import Arch, ControlMode
+from ai_lite.document import KritaDocument
+from ai_lite.image import BlendMode, Bounds, Extent, Image, ImageCollection
+from ai_lite.layer import Layer, LayerType
+from ai_lite.model.connection import Connection, ConnectionState
+from ai_lite.model.custom_workflow import WorkflowCollection
+from ai_lite.model.jobs import Job, JobKind, JobParams, JobRegion, JobState
+from ai_lite.model.model import DocumentModel, ErrorKind, ProgressKind, no_error
+from ai_lite.settings import ApplyBehavior, ApplyRegionBehavior
+from ai_lite.style import Style
 
 from .conftest import qtapp
 from .mock.client import MockClient
@@ -54,7 +54,7 @@ async def _model_env(
 ) -> AsyncGenerator[tuple[DocumentModel, MockClient], None]:
     """Async context manager that sets up a fully wired DocumentModel/MockClient pair and tears down
     the Connection cleanly on exit to avoid pending-task warnings."""
-    from ai_diffusion.model.root import root as plugin_root
+    from ai_lite.model.root import root as plugin_root
 
     client = MockClient()
 

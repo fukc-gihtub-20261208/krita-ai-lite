@@ -1,6 +1,6 @@
 from PyQt6.QtCore import Qt
 
-from ai_diffusion.backend.api import (
+from ai_lite.backend.api import (
     ConditioningInput,
     ControlInput,
     ExtentInput,
@@ -11,9 +11,9 @@ from ai_diffusion.backend.api import (
     WorkflowInput,
     WorkflowKind,
 )
-from ai_diffusion.backend.resources import ControlMode
-from ai_diffusion.image import Bounds, Extent, Image, ImageFileFormat
-from ai_diffusion.util import ensure
+from ai_lite.backend.resources import ControlMode
+from ai_lite.image import Bounds, Extent, Image, ImageFileFormat
+from ai_lite.util import ensure
 
 
 def test_defaults():

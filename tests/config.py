@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ai_diffusion.backend.resources import Arch
+from ai_lite.backend.resources import Arch
 
 test_dir = Path(__file__).parent
 root_dir = test_dir.parent

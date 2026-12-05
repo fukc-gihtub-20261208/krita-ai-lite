@@ -1,8 +1,8 @@
 import json
 from itertools import chain
 
-import ai_diffusion.backend.resources as res
-from ai_diffusion.backend.resources import Arch, ModelResource
+import ai_lite.backend.resources as res
+from ai_lite.backend.resources import Arch, ModelResource
 
 from .config import result_dir
 

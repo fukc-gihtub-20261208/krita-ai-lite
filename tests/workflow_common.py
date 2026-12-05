@@ -2,14 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from ai_diffusion.backend import workflow
-from ai_diffusion.backend.api import ConditioningInput, WorkflowInput, WorkflowKind
-from ai_diffusion.backend.client import Client, ClientEvent
-from ai_diffusion.backend.comfy_client import ComfyClient
-from ai_diffusion.files import File, FileCollection, FileLibrary, FileSource
-from ai_diffusion.image import Image, ImageCollection, Mask
-from ai_diffusion.settings import PerformanceSettings
-from ai_diffusion.style import Arch, Style
+from ai_lite.backend import workflow
+from ai_lite.backend.api import ConditioningInput, WorkflowInput, WorkflowKind
+from ai_lite.backend.client import Client, ClientEvent
+from ai_lite.backend.comfy_client import ComfyClient
+from ai_lite.files import File, FileCollection, FileLibrary, FileSource
+from ai_lite.image import Image, ImageCollection, Mask
+from ai_lite.settings import PerformanceSettings
+from ai_lite.style import Arch, Style
 
 from .config import default_checkpoint, result_dir
 

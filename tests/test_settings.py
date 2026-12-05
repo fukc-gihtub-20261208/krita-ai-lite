@@ -2,8 +2,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ai_diffusion.settings import PerformancePreset, Setting, Settings
-from ai_diffusion.style import (
+from ai_lite.settings import PerformancePreset, Setting, Settings
+from ai_lite.style import (
     SamplerPreset,
     SamplerPresets,
     Style,
@@ -11,7 +11,7 @@ from ai_diffusion.style import (
     StyleSettings,
     sort_recent_styles,
 )
-from ai_diffusion.style import legacy_map as style_legacy_map
+from ai_lite.style import legacy_map as style_legacy_map
 
 
 def test_get_set():

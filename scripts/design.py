@@ -40,12 +40,12 @@ sys.path.insert(0, str(root_dir / "tests" / "mock"))
 import krita
 import uitest
 
-from ai_diffusion import eventloop
-from ai_diffusion.model.connection import ConnectionState
-from ai_diffusion.model.root import root
-from ai_diffusion.settings import settings
-from ai_diffusion.ui.diffusion import ImageDiffusionWidget
-from ai_diffusion.ui.settings import SettingsDialog
+from ai_lite import eventloop
+from ai_lite.model.connection import ConnectionState
+from ai_lite.model.root import root
+from ai_lite.settings import settings
+from ai_lite.ui.diffusion import ImageDiffusionWidget
+from ai_lite.ui.settings import SettingsDialog
 
 _PREVIEW_SIZE = 512
 
@@ -509,7 +509,7 @@ def main():
     controls = ControlPane(dock)
 
     k = krita.Krita.instance()
-    k.action("ai_diffusion_settings").triggered.connect(settings_dialog.show)
+    k.action("ai_lite_settings").triggered.connect(settings_dialog.show)
     if not args.no_connect:
         eventloop.run(root.autostart())
 

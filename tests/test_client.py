@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from ai_diffusion import eventloop
-from ai_diffusion.backend import resources
-from ai_diffusion.backend.api import (
+from ai_lite import eventloop
+from ai_lite.backend import resources
+from ai_lite.backend.api import (
     CheckpointInput,
     ConditioningInput,
     ImageInput,
@@ -15,13 +15,13 @@ from ai_diffusion.backend.api import (
     WorkflowInput,
     WorkflowKind,
 )
-from ai_diffusion.backend.client import ClientEvent, ClientModels, resolve_arch
-from ai_diffusion.backend.comfy_client import ComfyClient, parse_url, websocket_url
-from ai_diffusion.backend.network import NetworkError
-from ai_diffusion.files import File, FileFormat, FileLibrary
-from ai_diffusion.image import Extent
-from ai_diffusion.style import Arch, Style
-from ai_diffusion.util import ensure
+from ai_lite.backend.client import ClientEvent, ClientModels, resolve_arch
+from ai_lite.backend.comfy_client import ComfyClient, parse_url, websocket_url
+from ai_lite.backend.network import NetworkError
+from ai_lite.files import File, FileFormat, FileLibrary
+from ai_lite.image import Extent
+from ai_lite.style import Arch, Style
+from ai_lite.util import ensure
 
 from .conftest import qtapp
 

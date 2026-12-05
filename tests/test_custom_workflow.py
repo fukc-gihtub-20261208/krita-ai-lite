@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 from PyQt6.QtCore import Qt
 
-from ai_diffusion.backend import workflow
-from ai_diffusion.backend.api import (
+from ai_lite.backend import workflow
+from ai_lite.backend.api import (
     CustomStyleInput,
     CustomWorkflowInput,
     ImageInput,
     WorkflowInput,
 )
-from ai_diffusion.backend.client import (
+from ai_lite.backend.client import (
     CheckpointInfo,
     Client,
     ClientFeatures,
@@ -24,12 +24,12 @@ from ai_diffusion.backend.client import (
     OutputBatchMode,
     TextOutput,
 )
-from ai_diffusion.backend.comfy_workflow import ComfyNode, ComfyObjectInfo, ComfyWorkflow, Output
-from ai_diffusion.backend.resources import Arch
-from ai_diffusion.image import Bounds, Extent, Image, ImageCollection, Mask
-from ai_diffusion.layer import LayerManager
-from ai_diffusion.model.connection import Connection, ConnectionState
-from ai_diffusion.model.custom_workflow import (
+from ai_lite.backend.comfy_workflow import ComfyNode, ComfyObjectInfo, ComfyWorkflow, Output
+from ai_lite.backend.resources import Arch
+from ai_lite.image import Bounds, Extent, Image, ImageCollection, Mask
+from ai_lite.layer import LayerManager
+from ai_lite.model.connection import Connection, ConnectionState
+from ai_lite.model.custom_workflow import (
     CustomParam,
     CustomWorkspace,
     ParamKind,
@@ -38,10 +38,10 @@ from ai_diffusion.model.custom_workflow import (
     WorkflowSource,
     workflow_parameters,
 )
-from ai_diffusion.model.jobs import Job, JobKind, JobParams, JobQueue
-from ai_diffusion.settings import PerformanceSettings
-from ai_diffusion.style import Style, Styles
-from ai_diffusion.util import PluginError
+from ai_lite.model.jobs import Job, JobKind, JobParams, JobQueue
+from ai_lite.settings import PerformanceSettings
+from ai_lite.style import Style, Styles
+from ai_lite.util import PluginError
 
 from .config import test_dir
 
@@ -785,7 +785,7 @@ def test_group_input_satisfies_required_input(caplog):
     w = ComfyWorkflow(node_defs)
     image = w.add("LoadImage", 1)
 
-    with caplog.at_level(logging.WARNING, logger="krita.ai_diffusion.client"):
+    with caplog.at_level(logging.WARNING, logger="krita.ai_lite.client"):
         w.add("GroupNode", 1, **{"images.image_1": image})
         assert "missing required input images" not in caplog.text
 

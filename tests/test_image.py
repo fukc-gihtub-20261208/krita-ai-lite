@@ -7,9 +7,9 @@ from PIL import Image as PILImage
 from PyQt6.QtCore import QByteArray, Qt
 from PyQt6.QtGui import QImage, qRgba
 
-from ai_diffusion.backend.api import WorkflowKind
-from ai_diffusion.image import Bounds, Extent, Image, ImageCollection, ImageFileFormat, Mask
-from ai_diffusion.text import create_ai_generated_xmp
+from ai_lite.backend.api import WorkflowKind
+from ai_lite.image import Bounds, Extent, Image, ImageCollection, ImageFileFormat, Mask
+from ai_lite.text import create_ai_generated_xmp
 
 from .config import image_dir, reference_dir, result_dir
 

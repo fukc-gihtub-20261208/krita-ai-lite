@@ -5,14 +5,14 @@ from shutil import copy, copytree, ignore_patterns, make_archive, rmtree
 from markdown import markdown
 
 sys.path.append(str(Path(__file__).parent.parent))
-import ai_diffusion
+import ai_lite
 
 sys.path.append(str(Path(__file__).parent))
 import translation
 
 root = Path(__file__).parent.parent
 package_dir = root / "scripts" / ".package"
-version = ai_diffusion.__version__
+version = ai_lite.__version__
 package_name = f"krita_ai_lite-{version}"
 
 
@@ -34,10 +34,10 @@ def build_package():
 
     rmtree(package_dir, ignore_errors=True)
     package_dir.mkdir()
-    copy(root / "ai_diffusion.desktop", package_dir)
+    copy(root / "ai_lite.desktop", package_dir)
 
-    plugin_src = root / "ai_diffusion"
-    plugin_dst = package_dir / "ai_diffusion"
+    plugin_src = root / "ai_lite"
+    plugin_dst = package_dir / "ai_lite"
 
     def ignore(path, names):
         return ignore_patterns(".*", "*.pyc", "__pycache__", "debugpy")(path, names)

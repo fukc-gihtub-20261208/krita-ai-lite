@@ -4,8 +4,8 @@ from krita import Document as MockDocument
 from krita import Krita, Selection
 from PyQt6.QtCore import QByteArray
 
-from ai_diffusion.document import KritaDocument
-from ai_diffusion.image import Bounds
+from ai_lite.document import KritaDocument
+from ai_lite.image import Bounds
 
 from .conftest import qtapp
 

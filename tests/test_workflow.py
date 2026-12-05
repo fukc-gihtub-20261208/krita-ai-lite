@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from ai_diffusion.backend import workflow
-from ai_diffusion.backend.api import (
+from ai_lite.backend import workflow
+from ai_lite.backend.api import (
     CheckpointInput,
     ConditioningInput,
     ControlInput,
@@ -21,16 +21,16 @@ from ai_diffusion.backend.api import (
     WorkflowInput,
     WorkflowKind,
 )
-from ai_diffusion.backend.client import CheckpointInfo, Client, ClientEvent, ClientModels
-from ai_diffusion.backend.comfy_workflow import ComfyWorkflow
-from ai_diffusion.backend.resources import ControlMode, ResourceId, ResourceKind, resource_id
-from ai_diffusion.backend.workflow import detect_inpaint
-from ai_diffusion.files import File, FileCollection, FileFormat, FileLibrary, FileSource
-from ai_diffusion.image import Bounds, Extent, Image, Mask
-from ai_diffusion.pose import Pose
-from ai_diffusion.settings import PerformanceSettings
-from ai_diffusion.style import Arch, Style, Styles
-from ai_diffusion.util import ensure
+from ai_lite.backend.client import CheckpointInfo, Client, ClientEvent, ClientModels
+from ai_lite.backend.comfy_workflow import ComfyWorkflow
+from ai_lite.backend.resources import ControlMode, ResourceId, ResourceKind, resource_id
+from ai_lite.backend.workflow import detect_inpaint
+from ai_lite.files import File, FileCollection, FileFormat, FileLibrary, FileSource
+from ai_lite.image import Bounds, Extent, Image, Mask
+from ai_lite.pose import Pose
+from ai_lite.settings import PerformanceSettings
+from ai_lite.style import Arch, Style, Styles
+from ai_lite.util import ensure
 
 from .config import default_checkpoint, image_dir, reference_dir, result_dir, test_dir
 from .workflow_common import client as client  # noqa: PLC0414
@@ -490,7 +490,7 @@ def test_minimax_h3_checkpoint_detection():
 def test_text_encoder_search_path_ambiguity():
     # a joyimage-tuned file must not satisfy the generic qwen_3vl_8b id,
     # and must not miss its own, whichever order the server reports them in
-    from ai_diffusion.backend.comfy_client import find_model
+    from ai_lite.backend.comfy_client import find_model
 
     files = [
         "qwen3vl_8b_joyimage_edit_int8_convrot.safetensors",

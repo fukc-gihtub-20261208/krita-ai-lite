@@ -2,17 +2,17 @@ from pathlib import Path
 
 import pytest
 
-from ai_diffusion.backend import resolution
-from ai_diffusion.backend.resolution import (
+from ai_lite.backend import resolution
+from ai_lite.backend.resolution import (
     CheckpointResolution,
     ScaledExtent,
     ScaleMode,
     TileLayout,
 )
-from ai_diffusion.backend.resources import Arch
-from ai_diffusion.image import Extent, Image, Point
-from ai_diffusion.settings import PerformanceSettings
-from ai_diffusion.style import Style
+from ai_lite.backend.resources import Arch
+from ai_lite.image import Extent, Image, Point
+from ai_lite.settings import PerformanceSettings
+from ai_lite.style import Style
 
 dummy_style = Style(Path("dummy.json"))
 perf = PerformanceSettings()

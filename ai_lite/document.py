@@ -123,6 +123,9 @@ class KritaDocument(Document):
         self._id = id
         if self._id is None:
             self._id = str(uuid4())
+            # Annotation keys stay ai_diffusion on purpose: .kra files written by
+            # earlier versions of this fork and by upstream krita-ai-diffusion
+            # must stay loadable by both plugins.
             krita_document.setAnnotation(
                 "ai_diffusion/document_id",
                 "document unique identifier",
@@ -256,6 +259,7 @@ class KritaDocument(Document):
         self._doc.resizeImage(0, 0, width, height)
 
     def annotate(self, key: str, value: QByteArray):
+        # Key prefix stays ai_diffusion for file compatibility; see KritaDocument.__init__.
         self._doc.setAnnotation(f"ai_diffusion/{key}", f"AI Diffusion Plugin: {key}", value)
 
     def find_annotation(self, key: str) -> QByteArray | None:

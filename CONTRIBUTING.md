@@ -6,19 +6,19 @@ Patches and contributions are very welcome!
 
 If you are facing an issue or want to report a bug, please check [existing issues](https://github.com/Acly/krita-ai-diffusion/issues).
 
-Having a look at the log files can provide additional information for troubleshooting. You can find them in the `.logs` subfolder of the plugin installation folder (`ai_diffusion`). There is also a link in the plugin's connection settings.
+Having a look at the log files can provide additional information for troubleshooting. You can find them in the `logs` subfolder of the plugin's user data directory. There is also a link in the plugin's connection settings.
 
 When you open a new issue, please attach the log files. Other useful information to include: OS (Windows/Linux/Mac), Krita version, Plugin version, GPU vendor.
 
 ## Translations (Localization)
 
 You can create or improve a translation for the plugin interface into your language.
-Language files are stored in the `ai_diffusion/langauge` folder. Each translation has its own
+Language files are stored in the `ai_lite/language` folder. Each translation has its own
 file, typically named using a language code (eg. `en.json` for English).
 If no file for your language exists, you can use the `new_language.json.template` file and
 rename it. It will show up in the plugin's language settings after a restart.
 
-You can check [existing translations here](https://github.com/Acly/krita-ai-diffusion/tree/main/ai_diffusion/language) - this might be more up-to-date than your local installation!
+You can check [existing translations here](http://github.com/fukc-gihtub/krita-ai-lite/tree/main/ai_lite/language) - this might be more up-to-date than your local installation!
 
 To edit a localization file, open the file in a text editor and provide translations for
 each of the english text strings. For example, to provide a German translation, it could look
@@ -85,7 +85,7 @@ breakpoints, inspecting and stepping through the code. Start debugging via the
 "Run and Debug" tab (F5).
 
 The way it works is:
-1. `debugpy` is added to the `ai_diffusion` folder as a git submodule to make it
+1. `debugpy` is added to the `ai_lite` folder as a git submodule to make it
    available inside Krita's embedded Python
 1. `extension.py` starts a debug server if the `debugpy` module is present
    (skipped for release deployments)

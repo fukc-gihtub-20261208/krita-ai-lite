@@ -3,8 +3,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ai_diffusion.platform_tools import ZipFile, create_process, get_cuda_devices
-from ai_diffusion.util import ensure
+from ai_lite.platform_tools import ZipFile, create_process, get_cuda_devices
+from ai_lite.util import ensure
 
 
 def test_create_process():

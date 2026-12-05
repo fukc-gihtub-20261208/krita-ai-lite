@@ -867,7 +867,7 @@ class CustomWorkflowWidget(QWidget):
         self._bottom_layout.setStretchFactor(self._outputs, stretch)
 
     def _show_settings(self):
-        Krita.instance().action("ai_diffusion_settings").trigger()
+        Krita.instance().action("ai_lite_settings").trigger()
 
     @property
     def model(self):

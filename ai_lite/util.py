@@ -88,8 +88,8 @@ def create_logger(name: str, path: Path):
 
 
 log_dir = _get_log_dir()
-client_logger = create_logger("krita.ai_diffusion.client", log_dir / "client.log")
-server_logger = create_logger("krita.ai_diffusion.server", log_dir / "server.log")
+client_logger = create_logger("krita.ai_lite.client", log_dir / "client.log")
+server_logger = create_logger("krita.ai_lite.server", log_dir / "server.log")
 
 
 def log_error(error: Exception):

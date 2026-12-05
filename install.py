@@ -29,7 +29,7 @@ def main() -> None:
         return
 
     repository = Path(__file__).resolve().parent
-    for name in ("ai_diffusion", "ai_diffusion.desktop"):
+    for name in ("ai_lite", "ai_lite.desktop"):
         source = repository / name
         link = pykrita / name
         if not link.exists() or link.is_symlink():

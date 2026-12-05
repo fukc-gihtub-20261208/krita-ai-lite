@@ -6,8 +6,8 @@ import asyncio
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from ai_diffusion.backend.api import WorkflowInput
-from ai_diffusion.backend.client import (
+from ai_lite.backend.api import WorkflowInput
+from ai_lite.backend.client import (
     CheckpointInfo,
     Client,
     ClientFeatures,
@@ -16,13 +16,13 @@ from ai_diffusion.backend.client import (
     DeviceInfo,
     MissingResources,
 )
-from ai_diffusion.backend.resources import (
+from ai_lite.backend.resources import (
     Arch,
     ResourceKind,
     UpscalerName,
     resource_id,
 )
-from ai_diffusion.settings import PerformanceSettings
+from ai_lite.settings import PerformanceSettings
 
 
 class MockClient(Client):

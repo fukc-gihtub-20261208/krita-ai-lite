@@ -39,12 +39,12 @@ manages, upgrades, or downloads anything. Setup and model provisioning are the u
 burden is the accepted tradeoff. Do not add server-lifecycle or model-download code.
 
 **2. Runtime dependencies are only what Krita's interpreter provides: the standard library, Qt, and
-vendored code under `ai_diffusion/`.** Development and test dependencies live in `requirements.txt`
+vendored code under `ai_lite/`.** Development and test dependencies live in `requirements.txt`
 alone. Reason: the plugin executes in Krita's embedded Python, which has nothing else. Do not import
 a PyPI package from plugin code.
 
-**3. All of an image-generation request is data in `WorkflowInput` (`ai_diffusion/backend/api.py`)**,
-and `ai_diffusion/backend/workflow.py` alone translates it into ComfyUI workflows. Reason: one place defines and
+**3. All of an image-generation request is data in `WorkflowInput` (`ai_lite/backend/api.py`)**,
+and `ai_lite/backend/workflow.py` alone translates it into ComfyUI workflows. Reason: one place defines and
 compiles a generation request. Do not add behavior that bypasses the request struct, such as the UI
 or model layer driving ComfyUI nodes directly.
 
@@ -66,15 +66,15 @@ Reason: a permanent fork needs an actually small codebase, not a switchable one.
 
 - Editing the non-goals list or a "decision that shapes everything".
 - Adding or upgrading a dependency, runtime or development.
-- Changing the `.kra` persistence format (`ai_diffusion/persistence.py`) or the settings file shape
-  (`ai_diffusion/settings.py`).
+- Changing the `.kra` persistence format (`ai_lite/persistence.py`) or the settings file shape
+  (`ai_lite/settings.py`).
 - Deleting files you did not create; touching CI or the gate script.
 - Two rules in this file conflict.
 
 **Never** (do this instead)
 
 - Skip, disable, or loosen a gate or test to get green. Fix the cause or report it.
-- Hand-edit `ai_diffusion/language/*.json`. They are regenerated at release time from source
+- Hand-edit `ai_lite/language/*.json`. They are regenerated at release time from source
   strings by `scripts/translation.py`; change the source strings.
 - Restore a removed upstream feature or re-add code that a non-goal covers.
 - Commit secrets, or print them to logs or output. Report only a non-sensitive location.
@@ -106,12 +106,12 @@ python scripts/design.py --exit           # UI smoke check; --script ui.py drive
 
 | path | contents / boundary it enforces |
 |---|---|
-| `ai_diffusion/backend/` | ComfyUI client, `api.py` (see decision 3), `workflow.py`, `resources.py` (model catalog and feature *detection* only, never downloads) |
-| `ai_diffusion/model/` and `ai_diffusion/ui/` | Observable app state and Qt widgets, mostly 1:1 by filename. UI and model may use backend; backend must never import ui or model |
-| `ai_diffusion/*.py` | Krita wrappers and persistence: `document.py`, `persistence.py`, `settings.py`, `style.py`, `image.py`, `text.py` |
-| `ai_diffusion/styles/`, `ai_diffusion/presets/` | Style JSON, model and control presets: data only, no logic |
-| `ai_diffusion/language/` | Generated translations; edit source strings instead |
-| `ai_diffusion/websockets/`, `ai_diffusion/debugpy/` | Vendored git submodules; never edit |
+| `ai_lite/backend/` | ComfyUI client, `api.py` (see decision 3), `workflow.py`, `resources.py` (model catalog and feature *detection* only, never downloads) |
+| `ai_lite/model/` and `ai_lite/ui/` | Observable app state and Qt widgets, mostly 1:1 by filename. UI and model may use backend; backend must never import ui or model |
+| `ai_lite/*.py` | Krita wrappers and persistence: `document.py`, `persistence.py`, `settings.py`, `style.py`, `image.py`, `text.py` |
+| `ai_lite/styles/`, `ai_lite/presets/` | Style JSON, model and control presets: data only, no logic |
+| `ai_lite/language/` | Generated translations; edit source strings instead |
+| `ai_lite/websockets/`, `ai_lite/debugpy/` | Vendored git submodules; never edit |
 | `scripts/typeshed/krita.pyi` | Krita API stubs used for type checking |
 | `tests/mock/client.py` | The fake backend used by model and UI tests |
 
@@ -119,10 +119,10 @@ python scripts/design.py --exit           # UI smoke check; --script ui.py drive
 
 | if you are... | read |
 |---|---|
-| changing what a generation request can express | `ai_diffusion/backend/api.py`, then `ai_diffusion/backend/workflow.py` |
-| changing workflow output | `ai_diffusion/backend/workflow.py` and `tests/test_workflow.py` |
+| changing what a generation request can express | `ai_lite/backend/api.py`, then `ai_lite/backend/workflow.py` |
+| changing workflow output | `ai_lite/backend/workflow.py` and `tests/test_workflow.py` |
 | using Krita's Python API | `scripts/typeshed/krita.pyi` |
-| adding a model or resource | `ai_diffusion/backend/resources.py`, `ai_diffusion/presets/models.json`, `tests/test_resources.py` |
+| adding a model or resource | `ai_lite/backend/resources.py`, `ai_lite/presets/models.json`, `tests/test_resources.py` |
 | scripting the UI in tests | `scripts/uitest.py` via `python scripts/design.py --script` |
 | writing model/UI tests | `tests/mock/client.py` for the backend double |
 | touching translations | `scripts/translation.py` |

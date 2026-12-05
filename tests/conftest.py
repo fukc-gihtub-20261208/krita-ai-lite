@@ -8,8 +8,8 @@ import pytest
 from PyQt6.QtCore import QCoreApplication
 
 sys.path.append(str(Path(__file__).parent.parent))
-from ai_diffusion import eventloop, util
-from ai_diffusion.document import KritaDocument
+from ai_lite import eventloop, util
+from ai_lite.document import KritaDocument
 
 from .config import result_dir
 

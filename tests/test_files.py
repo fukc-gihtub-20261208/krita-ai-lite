@@ -3,7 +3,7 @@ from pathlib import Path
 from PyQt6.QtCore import QModelIndex, Qt
 from PyQt6.QtGui import QIcon
 
-from ai_diffusion.files import File, FileCollection, FileFilter, FileSource
+from ai_lite.files import File, FileCollection, FileFilter, FileSource
 
 
 class EventHandler:

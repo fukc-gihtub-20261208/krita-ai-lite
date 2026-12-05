@@ -77,7 +77,7 @@ class ConnectionWidget(QWidget):
             self._connect_error.setVisible(False)
 
     def show_settings(self):
-        Krita.instance().action("ai_diffusion_settings").trigger()
+        Krita.instance().action("ai_lite_settings").trigger()
 
 
 class WelcomeWidget(QWidget):

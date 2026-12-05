@@ -1,13 +1,13 @@
-"""Tests for ai_diffusion.connection.Connection using MockClient."""
+"""Tests for ai_lite.model.connection.Connection using MockClient."""
 
 from __future__ import annotations
 
 import asyncio
 
-from ai_diffusion.backend.client import ClientEvent, ClientMessage, MissingResources
-from ai_diffusion.backend.network import NetworkError
-from ai_diffusion.backend.resources import Arch
-from ai_diffusion.model.connection import Connection, ConnectionState
+from ai_lite.backend.client import ClientEvent, ClientMessage, MissingResources
+from ai_lite.backend.network import NetworkError
+from ai_lite.backend.resources import Arch
+from ai_lite.model.connection import Connection, ConnectionState
 
 from .conftest import qtapp
 from .mock.client import MockClient

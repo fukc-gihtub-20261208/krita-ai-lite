@@ -1,9 +1,9 @@
-from ai_diffusion.backend.api import ConditioningInput, ControlInput, LoraInput
-from ai_diffusion.backend.resources import ControlMode
-from ai_diffusion.files import File, FileCollection
-from ai_diffusion.image import Bounds
-from ai_diffusion.model.jobs import JobParams
-from ai_diffusion.text import (
+from ai_lite.backend.api import ConditioningInput, ControlInput, LoraInput
+from ai_lite.backend.resources import ControlMode
+from ai_lite.files import File, FileCollection
+from ai_lite.image import Bounds
+from ai_lite.model.jobs import JobParams
+from ai_lite.text import (
     char16_index_to_str_index,
     char16_len,
     create_img_metadata,

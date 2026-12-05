@@ -293,7 +293,7 @@ class Node(QObject):
         return QRect(*self._bounds)
 
     def pixelData(self, x: int, y: int, w: int, h: int) -> QByteArray:
-        from ai_diffusion.image import Bounds, Image
+        from ai_lite.image import Bounds, Image
 
         b = self._bounds
         if b[2] == 0 or b[3] == 0:
@@ -305,7 +305,7 @@ class Node(QObject):
 
     def projectionPixelData(self, x: int, y: int, w: int, h: int) -> QByteArray:
         if self._type == "grouplayer":
-            from ai_diffusion.image import BlendMode, Extent, Image
+            from ai_lite.image import BlendMode, Extent, Image
 
             result = Image.create(Extent(w, h), fill=0)
             # _children is ordered bottom-to-top (last element = topmost layer);
@@ -319,7 +319,7 @@ class Node(QObject):
         return self.pixelData(x, y, w, h)
 
     def setPixelData(self, value: QByteArray, x: int, y: int, w: int, h: int) -> bool:
-        from ai_diffusion.image import BlendMode, Bounds, Extent, Image
+        from ai_lite.image import BlendMode, Bounds, Extent, Image
 
         b = self._bounds
         if b[2] == 0 or b[3] == 0:
@@ -356,7 +356,7 @@ class Node(QObject):
         return QImage(w, h, QImage.Format.Format_ARGB32)
 
     def _to_image(self):
-        from ai_diffusion.image import Extent, Image
+        from ai_lite.image import Extent, Image
 
         e = Extent(*self._bounds[2:])
         return Image.from_packed_bytes(QByteArray(self._pixel_data), e)
@@ -569,7 +569,7 @@ class Document(QObject):
     # --- pixel data ---
 
     def pixelData(self, x: int, y: int, w: int, h: int) -> QByteArray:
-        from ai_diffusion.image import Extent, Image
+        from ai_lite.image import Extent, Image
 
         projection = Image.flatten(
             Image.from_packed_bytes(n.pixelData(x, y, w, h), Extent(w, h))

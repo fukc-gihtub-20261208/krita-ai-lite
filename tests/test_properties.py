@@ -3,7 +3,7 @@ from enum import Enum
 import pytest
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from ai_diffusion.model.properties import (
+from ai_lite.model.properties import (
     ObservableProperties,
     Property,
     bind,

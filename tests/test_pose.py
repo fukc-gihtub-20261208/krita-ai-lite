@@ -1,7 +1,7 @@
 import pytest
 
-from ai_diffusion.image import Extent
-from ai_diffusion.pose import (
+from ai_lite.image import Extent
+from ai_lite.pose import (
     BoneIndex,
     JointIndex,
     Point,

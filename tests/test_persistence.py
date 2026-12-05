@@ -1,4 +1,4 @@
-"""Tests for ai_diffusion/persistence.py - the layer that persists DocumentModel state to Krita
+"""Tests for ai_lite/persistence.py - the layer that persists DocumentModel state to Krita
 document annotations and the plugin's settings.json file."""
 
 from __future__ import annotations
@@ -9,16 +9,16 @@ import pytest
 from krita import Document as MockKritaDocument
 from krita import Krita
 
-from ai_diffusion.backend.api import FillMode, InpaintMode
-from ai_diffusion.document import KritaDocument
-from ai_diffusion.image import Bounds, Extent, Image, ImageCollection
-from ai_diffusion.model.connection import Connection
-from ai_diffusion.model.custom_workflow import WorkflowCollection
-from ai_diffusion.model.jobs import Job, JobKind, JobParams, JobState
-from ai_diffusion.model.model import DocumentModel, InpaintContext, QueueMode
-from ai_diffusion.persistence import ModelSync, RecentlyUsedSync
-from ai_diffusion.settings import Settings
-from ai_diffusion.style import Style
+from ai_lite.backend.api import FillMode, InpaintMode
+from ai_lite.document import KritaDocument
+from ai_lite.image import Bounds, Extent, Image, ImageCollection
+from ai_lite.model.connection import Connection
+from ai_lite.model.custom_workflow import WorkflowCollection
+from ai_lite.model.jobs import Job, JobKind, JobParams, JobState
+from ai_lite.model.model import DocumentModel, InpaintContext, QueueMode
+from ai_lite.persistence import ModelSync, RecentlyUsedSync
+from ai_lite.settings import Settings
+from ai_lite.style import Style
 
 from .conftest import qtapp
 
@@ -64,8 +64,8 @@ def test_recently_used(workflows_dir: Path, tmp_path: Path):
     local_settings.default_path = settings_path
 
     # Patch the module-level settings reference used inside persistence.py
-    import ai_diffusion.persistence as persistence_mod
-    import ai_diffusion.settings as settings_mod
+    import ai_lite.persistence as persistence_mod
+    import ai_lite.settings as settings_mod
 
     original_settings = settings_mod.settings
     persistence_mod.settings = local_settings  # type: ignore[assignment]

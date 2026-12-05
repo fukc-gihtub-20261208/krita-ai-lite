@@ -57,7 +57,7 @@ class AIToolsExtension(Extension):
         eventloop.stop()
 
     def _create_action(self, window: Window, name: str, func: Callable[[], None]):
-        action = window.createAction(f"ai_diffusion_{name}", "", "")
+        action = window.createAction(f"ai_lite_{name}", "", "")
         action.triggered.connect(func)
         self._actions[name] = action
 
@@ -88,7 +88,7 @@ class AIToolsExtension(Extension):
 Krita.instance().addExtension(AIToolsExtension(Krita.instance()))
 Krita.instance().addDockWidgetFactory(
     DockWidgetFactory(
-        "imageDiffusion",
+        "imageLite",
         DockWidgetFactoryBase.DockPosition.DockRight,  # type: ignore
         ImageDiffusionWidget,
     )

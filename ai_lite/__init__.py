@@ -4,7 +4,7 @@ __version__ = "1.0.0"
 
 import importlib.util
 
-if not importlib.util.find_spec(".websockets.src", "ai_diffusion"):
+if not importlib.util.find_spec(".websockets.src", "ai_lite"):
     raise ImportError(
         "Could not find websockets module. This indicates that it was not installed with the"
         " plugin. If building from source, run 'git submodule update --init' first; otherwise"

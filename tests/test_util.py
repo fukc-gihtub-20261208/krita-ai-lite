@@ -1,7 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ai_diffusion.util import batched, find_unused_path, sanitize_prompt
+from ai_lite.util import batched, find_unused_path, sanitize_prompt
 
 
 def test_batched():

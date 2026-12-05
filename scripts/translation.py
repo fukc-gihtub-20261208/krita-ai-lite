@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-source_dir = Path(__file__).parent.parent / "ai_diffusion"
+source_dir = Path(__file__).parent.parent / "ai_lite"
 excluded_dirs = [".pytest_cache", "__pycache__", "icons", "websockets", "debugpy"]
 expression = re.compile(r'_\(\s*"(.+?)"[\,|\s*\)]')
 
