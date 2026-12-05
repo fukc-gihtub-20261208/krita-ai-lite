@@ -155,7 +155,7 @@ def load_checkpoint_with_lora(
                 clip = w.load_clip(te["qwen_3_8b"], type="flux2")
             case Arch.flux2_dev:
                 clip = w.load_clip(te["mistral_3_small"], type="flux2")
-            case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p | Arch.qwen_l:
+            case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p:
                 clip = w.load_clip(te["qwen"], type="qwen_image")
             case Arch.anima:
                 # official template image_anima_base_v1 uses type stable_diffusion
@@ -244,18 +244,6 @@ def vae_decode(w: ComfyWorkflow, vae: Output, latent: Output, tiled: bool):
     if tiled:
         return w.vae_decode_tiled(vae, latent)
     return w.vae_decode(vae, latent)
-
-
-def setup_latent_layers(w: ComfyWorkflow, latent: Output, extent: Extent, layer_count: int):
-    if layer_count > 1:
-        latent = w.empty_latent_layers(extent, layer_count)
-    return latent
-
-
-def pack_latent_layers(w: ComfyWorkflow, latent: Output, params: MiscParams):
-    if params.layer_count > 1:
-        latent = w.cut_latent_to_batch(latent, dim="t", slice=params.batch_count)
-    return latent
 
 
 class ImageReshape(NamedTuple):
@@ -877,7 +865,6 @@ def ensure_minimum_extent(w: ComfyWorkflow, image: Output, extent: Extent, min_e
 
 class MiscParams(NamedTuple):
     batch_count: int
-    layer_count: int
     color_match: float
 
 
@@ -1178,11 +1165,9 @@ def refine(
     )
     latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
     latent_batch = w.batch_latent(latent, misc.batch_count)
-    latent_batch = setup_latent_layers(w, latent_batch, extent.desired, misc.layer_count)
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.desired, vae, models)
     sampler_params = _sampler_params(sampling, extent.desired)
     sampler = w.sampler_custom_advanced(model, prompt, latent_batch, models.arch, **sampler_params)
-    sampler = pack_latent_layers(w, sampler, misc)
     out_image = vae_decode(w, vae, sampler, checkpoint.tiled_vae)
     out_image = scale_to_target(extent, w, out_image, models)
     w.send_image(out_image)
@@ -1677,7 +1662,6 @@ def prepare(
     upscale_factor: float = 1.0,
     upscale: UpscaleInput | None = None,
     is_live: bool = False,
-    layer_count: int = 1,
 ) -> WorkflowInput:
     """
     Takes UI model state, prepares images, normalizes inputs, and returns a WorkflowInput object
@@ -1767,7 +1751,6 @@ def prepare(
         raise ValueError(f"Workflow {kind.name} not supported by this constructor")
 
     i.batch_count = 1 if is_live else i.batch_count
-    i.images.layer_count = layer_count if arch is Arch.qwen_l else 1
     i.color_match = 1.0 if settings.color_match else 0.0
     return i
 
@@ -1803,8 +1786,7 @@ def create(i: WorkflowInput, models: ClientModels, comfy_mode=ComfyRunMode.serve
     This should be a pure function, the workflow is entirely defined by the input.
     """
     workflow = ComfyWorkflow(models.node_inputs, comfy_mode)
-    layer_count = i.images.layer_count if i.images else 1
-    misc = MiscParams(i.batch_count, layer_count, i.color_match)
+    misc = MiscParams(i.batch_count, i.color_match)
 
     if i.models is not None and i.sampling is not None:
         _fix_qwen21_turbo(i.models, i.sampling)

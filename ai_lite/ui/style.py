@@ -880,7 +880,7 @@ class StylePresets(SettingsTab):
     def _enable_checkpoint_advanced(self):
         arch = resolve_arch(self.current_style, root.connection.client_if_connected)
         if arch.is_qwen_like:
-            valid_archs = (Arch.auto, Arch.qwen, Arch.qwen_e, Arch.qwen_e_p, Arch.qwen_l)
+            valid_archs = (Arch.auto, Arch.qwen, Arch.qwen_e, Arch.qwen_e_p)
         elif arch.is_flux2:
             valid_archs = (Arch.auto, Arch.flux2_4b, Arch.flux2_9b, Arch.flux3)
         else:

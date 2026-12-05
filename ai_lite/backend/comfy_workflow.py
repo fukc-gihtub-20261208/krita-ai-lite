@@ -642,16 +642,6 @@ class ComfyWorkflow:
     def conditioning_zero_out(self, conditioning: Output):
         return self.add("ConditioningZeroOut", 1, conditioning=conditioning)
 
-    def empty_latent_layers(self, extent: Extent, layer_count: int, batch_size=1):
-        w, h = extent.width, extent.height
-        l = 1 + layer_count * 4  # number of layers for Qwen-Image-Layered
-        return self.add(
-            "EmptyHunyuanLatentVideo", 1, width=w, height=h, length=l, batch_size=batch_size
-        )
-
-    def cut_latent_to_batch(self, latent: Output, dim: str = "t", slice: int = 1):
-        return self.add("LatentCutToBatch", 1, samples=latent, dim=dim, slice_size=slice)
-
     def instruct_pix_to_pix_conditioning(
         self, cond: ConditioningOutput, vae: Output, pixels: Output
     ):
