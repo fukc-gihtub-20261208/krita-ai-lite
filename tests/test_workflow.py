@@ -823,7 +823,7 @@ def _moss_models(with_edit_adapter=False):
 
 
 def _moss_style():
-    style = ensure(Style.load(Styles.default_builtin_folder / "moss.json"))
+    style = ensure(Style.load(Styles.default_builtin_folder / "moss-sft.json"))
     style.checkpoints = ["MOSS"]
     return style
 
