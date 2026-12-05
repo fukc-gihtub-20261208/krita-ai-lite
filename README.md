@@ -41,7 +41,7 @@ On the next plugin or Krita start, the configured server is connected to automat
 ## Development
 
 ```sh
-uv venv .venv --python 3.12 && uv pip install -r requirements.txt
+uv venv .venv --python 3.14 && uv pip install -r requirements.lock
 git submodule update --init
 python3 scripts/githooks.py install
 scripts/check.sh              # lint, types, fast tests, UI build check

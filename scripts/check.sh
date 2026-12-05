@@ -7,7 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 if [ -f .venv/bin/activate ]; then
     . .venv/bin/activate
 else
-    echo "gate: no .venv - create it: uv venv .venv --python 3.12 && uv pip install -r requirements.txt" >&2
+    echo "gate: no .venv - create it: uv venv .venv --python 3.14 && uv pip install -r requirements.lock" >&2
     exit 1
 fi
 

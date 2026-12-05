@@ -90,10 +90,13 @@ offscreen. Lint: ruff. Types: pyright.
 Setup once per clone, before the first build or test run:
 
 ```sh
-uv venv .venv --python 3.14 && uv pip install -r requirements.txt
+uv venv .venv --python 3.14 && uv pip install -r requirements.lock
 git submodule update --init
 python3 scripts/githooks.py install
 ```
+
+`requirements.lock` is the fully pinned dependency set for the dev interpreter, generated from
+`requirements.txt`; edit requirements.txt, regenerate the lock, and commit both together.
 
 ```sh
 scripts/check.sh                          # per-increment gate (minutes)

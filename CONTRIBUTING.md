@@ -99,7 +99,7 @@ There are tests, although with some caveats currently.
 
 To install dependencies for tests run:
 ```
-pip install -r requirements.txt
+pip install -r requirements.lock
 ```
 Tests are run from the project root via pytest:
 ```
