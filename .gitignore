@@ -31,3 +31,4 @@ bin
 lib
 pyvenv.cfg
 docs/guides/architecture-doc-guide.md
+.vscode/
