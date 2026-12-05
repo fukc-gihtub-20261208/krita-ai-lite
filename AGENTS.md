@@ -90,7 +90,7 @@ offscreen. Lint: ruff. Types: pyright.
 Setup once per clone, before the first build or test run:
 
 ```sh
-uv venv .venv --python 3.12 && uv pip install -r requirements.txt
+uv venv .venv --python 3.14 && uv pip install -r requirements.txt
 git submodule update --init
 python3 scripts/githooks.py install
 ```
