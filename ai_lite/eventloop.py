@@ -58,9 +58,3 @@ async def wait_until(condition: Callable[[], bool], iterations=10, no_error=Fals
         if iterations == 0 and not no_error:
             raise TimeoutError("Timeout while waiting for action to complete")
         await asyncio.sleep(0.01)
-
-
-async def process_events():
-    # This is usually a hack where some API requires certain events to be processed first
-    # and this is not enforced by Krita
-    await asyncio.sleep(0.001)

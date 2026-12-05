@@ -46,7 +46,7 @@ from ..backend.resolution import compute_bounds, compute_relative_bounds
 from ..backend.resources import ControlMode, ResourceKind
 from ..document import Document, KritaDocument, SelectionModifiers
 from ..files import FileLibrary
-from ..image import BlendMode, Bounds, DummyImage, Extent, Image, Mask
+from ..image import BlendMode, Bounds, Extent, Image, Mask
 from ..layer import Layer, LayerType, RestoreActiveLayer
 from ..localization import translate as _
 from ..pose import Pose
@@ -226,7 +226,7 @@ class DocumentModel(QObject, ObservableProperties):
         )
         eventloop.run(_report_errors(self, jobs))
 
-    def _prepare_workflow(self, dryrun=False):
+    def _prepare_workflow(self):
         arch = self.arch
         workflow_kind = WorkflowKind.generate
         strength = self.strength
@@ -254,17 +254,13 @@ class DocumentModel(QObject, ObservableProperties):
             bounds = self.inpaint.get_context(self, mask) or bounds
             inpaint_mode = self.resolve_inpaint_mode()
 
-        if not dryrun:
-            conditioning, job_regions = process_regions(regions, bounds, region_layer)
-            conditioning.language = self.prompt_translation_language
-        else:
-            conditioning, job_regions = ConditioningInput("", ""), []
+        conditioning, job_regions = process_regions(regions, bounds, region_layer)
+        conditioning.language = self.prompt_translation_language
 
         seed = self.seed if self.fixed_seed else workflow.generate_seed()
         ref_layers: dict[str, int] | None = None
-        if not dryrun:
-            conditioning, ref_layers = self._add_reference_layers(conditioning)
-            conditioning.edit_reference = self.is_editing and self._can_reference_condition()
+        conditioning, ref_layers = self._add_reference_layers(conditioning)
+        conditioning.edit_reference = self.is_editing and self._can_reference_condition()
         original_conditioning = conditioning
         inpaint_instruction = inpaint_mode if is_one(strength) else None
         conditioning, loras, prompt_meta = workflow.prepare_prompts(
@@ -272,7 +268,7 @@ class DocumentModel(QObject, ObservableProperties):
         )
 
         if mask is not None or workflow_kind is WorkflowKind.refine:
-            image = self._get_current_image(bounds) if not dryrun else DummyImage(bounds.extent)
+            image = self._get_current_image(bounds)
 
         if mask is not None:
             if workflow_kind is WorkflowKind.generate:
@@ -365,10 +361,10 @@ class DocumentModel(QObject, ObservableProperties):
         client = self._connection.client
         job.id = await client.enqueue(input, front)
 
-    def _prepare_upscale_image(self, dryrun=False):
+    def _prepare_upscale_image(self):
         client = self._connection.client
         extent = self._doc.extent
-        image = self._doc.get_image(Bounds(0, 0, *extent)) if not dryrun else DummyImage(extent)
+        image = self._doc.get_image(Bounds(0, 0, *extent))
         params = self.upscale.params
         params.upscale.model = params.upscale.model or client.models.default_upscaler
         if params.upscale.model not in client.models.upscalers:
@@ -380,7 +376,7 @@ class DocumentModel(QObject, ObservableProperties):
         if self.arch.is_edit:
             sys_prompt = "Enhance image quality. Preserve original content."
 
-        if params.use_prompt and not dryrun:
+        if params.use_prompt:
             conditioning, job_regions = process_regions(self.regions, bounds, min_coverage=0)
             conditioning.language = self.prompt_translation_language
             for region in job_regions:

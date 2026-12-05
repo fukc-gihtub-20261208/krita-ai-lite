@@ -49,16 +49,6 @@ required_custom_nodes = [
     ),
 ]
 
-optional_custom_nodes = [
-    CustomNode(
-        "GGUF",
-        "ComfyUI-GGUF",
-        "https://github.com/city96/ComfyUI-GGUF",
-        "01f8845bf30d89fff293c7bd50187bc59d9d53ea",
-        ["UnetLoaderGGUF", "DualCLIPLoaderGGUF"],
-    ),
-]
-
 
 class Arch(Enum):
     """Diffusion model architectures."""
@@ -135,10 +125,6 @@ class Arch(Enum):
     @property
     def has_controlnet_inpaint(self):
         return self in (Arch.zimage, Arch.qwen, Arch.anima)
-
-    @property
-    def supports_regions(self):
-        return self is Arch.anima
 
     @property
     def supports_attention_guidance(self):
@@ -316,10 +302,6 @@ class ControlMode(Enum):
     @property
     def is_part_of_image(self):  # not only used as guidance hint
         return self in [ControlMode.reference, ControlMode.line_art, ControlMode.blur]
-
-    @property
-    def is_structural(self):  # strong impact on image composition/structure
-        return not (self.is_ip_adapter or self is ControlMode.inpaint)
 
     @property
     def text(self):

@@ -426,8 +426,6 @@ class Image:
 
     @staticmethod
     def scale(img: Image, target: Extent):
-        if isinstance(img, DummyImage):
-            return DummyImage(target)
         if img.extent == target:
             return img
         mode = Qt.AspectRatioMode.IgnoreAspectRatio
@@ -671,18 +669,6 @@ class Image:
             buf += bytes(ptr[row_start : row_start + w * c])
         return QByteArray(bytes(buf))
 
-    def to_pil(self):
-        from PIL import Image as PILImage
-
-        self.to_numpy_format()
-        w, h = self.extent
-        c = 4 if self.is_rgba else 1
-        bits = self._qimage.constBits()
-        assert bits is not None, "Accessing data of invalid image"
-        ptr = bits.asarray(w * h * c)
-        mode = "RGBA" if self.is_rgba else "L"
-        return PILImage.frombuffer(mode, (w, h), ptr, "raw", mode, 0, 1)  # type: ignore
-
     def to_mask(self, bounds: Bounds | None = None):
         assert self.is_mask
         return Mask(bounds or Bounds(0, 0, *self.extent), self._qimage)
@@ -821,28 +807,6 @@ class Image:
 
     def __eq__(self, other):
         return isinstance(other, Image) and self._qimage == other._qimage
-
-
-class DummyImage(Image):
-    _extent: Extent
-
-    def __init__(self, extent: Extent):
-        super().__init__(QImage())
-        self._extent = extent
-
-    @property
-    def width(self):
-        return self._extent.width
-
-    @property
-    def height(self):
-        return self._extent.height
-
-    def __eq__(self, other):
-        return isinstance(other, DummyImage) and self.extent == other.extent
-
-    def __hash__(self):
-        return hash(self.extent)
 
 
 class ImageCollection:

@@ -60,16 +60,6 @@ class NetworkError(Exception):
         return NetworkError(code, reply.errorString(), url, status)
 
 
-class OutOfMemoryError(NetworkError):
-    def __init__(self, code, msg, url):
-        super().__init__(code, msg, url)
-
-
-class Disconnected(Exception):
-    def __init__(self):
-        super().__init__(self, "Disconnected")
-
-
 class Request(NamedTuple):
     url: str
     future: asyncio.Future
