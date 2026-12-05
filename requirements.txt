@@ -16,5 +16,5 @@ numpy
 pytest
 pytest-asyncio
 psutil
-PyQt6
+PyQt6<6.12  # 6.12.1 stubs give pyqtSignal a required keyword-only 'arguments'; pyright fails all 196 uses
 Pillow
