@@ -38,7 +38,10 @@ def _get_user_data_dir():
     try:
         dir = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
         if dir.exists() and "krita" in dir.name.lower():
-            dir = dir / "ai_diffusion"
+            # ai_lite, not ai_diffusion: keeps settings, logs and caches separate
+            # from upstream krita-ai-diffusion so both plugins can be installed
+            # in one Krita. No migration from the old location by design.
+            dir = dir / "ai_lite"
         else:
             dir = Path(
                 QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
