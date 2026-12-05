@@ -8,7 +8,6 @@ Current truth and dated records for <project>. The rules for working here are in
 | `ARCHITECTURE.md` | components, boundaries, data flow | changing structure |
 | [HANDOFF.md](HANDOFF.md) | how to write a handoff plan | ending a session |
 | [guides/](guides/writing-docs.md) | task steps; start with writing-docs | adding or restructuring docs |
-| [architecture-doc-guide.md](guides/architecture-doc-guide.md) | method and checker for `ARCHITECTURE.md` | writing or refreshing `ARCHITECTURE.md` |
 | `reference/` | lookup facts: config, CLI, schema, environment | looking something up |
 | `adr/` | one architecture decision per file | asking why it is built this way |
 | `design/` | proposals not yet built | starting new work |
