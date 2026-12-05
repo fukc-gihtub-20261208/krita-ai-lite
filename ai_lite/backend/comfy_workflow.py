@@ -658,13 +658,6 @@ class ComfyWorkflow:
     def reference_latent(self, conditioning: Output, latent: Output):
         return self.add("ReferenceLatent", 1, conditioning=conditioning, latent=latent)
 
-    def text_encode_qwen_image_edit(
-        self, clip: Output, vae: Output | None, image: Output, prompt: str | Output
-    ):
-        return self.add(
-            "TextEncodeQwenImageEdit", 1, clip=clip, vae=vae, image=image, prompt=prompt
-        )
-
     def text_encode_qwen_image_edit_plus(
         self, clip: Output, vae: Output | None, images: list[Output], prompt: str | Output
     ):
@@ -1094,23 +1087,6 @@ class ComfyWorkflow:
 
     def image_batch_element(self, batch: Output, index: int):
         return self.add("ImageFromBatch", 1, image=batch, batch_index=index, length=1)
-
-    def image_stitch(self, images: list[Output], direction="right"):
-        if len(images) == 1:
-            return images[0]
-        result = images[0]
-        for i in images[1:]:
-            result = self.add(
-                "ImageStitch",
-                1,
-                image1=result,
-                image2=i,
-                direction=direction,
-                match_image_size=False,
-                spacing_width=0,
-                spacing_color="white",
-            )
-        return result
 
     def inpaint_image(self, model: Output, image: Output, mask: Output):
         return self.add(

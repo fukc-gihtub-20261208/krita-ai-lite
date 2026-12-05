@@ -49,7 +49,6 @@ def test_resource_ids_exist():
     for resource_id in ids:
         if resource_id.arch in (
             Arch.qwen,
-            Arch.qwen_e,
             Arch.qwen_e_p,
             Arch.qwen2,
             Arch.flux2_9b,

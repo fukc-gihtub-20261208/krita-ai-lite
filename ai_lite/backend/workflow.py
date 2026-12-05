@@ -155,7 +155,7 @@ def load_checkpoint_with_lora(
                 clip = w.load_clip(te["qwen_3_8b"], type="flux2")
             case Arch.flux2_dev:
                 clip = w.load_clip(te["mistral_3_small"], type="flux2")
-            case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p:
+            case Arch.qwen | Arch.qwen_e_p:
                 clip = w.load_clip(te["qwen"], type="qwen_image")
             case Arch.anima:
                 # official template image_anima_base_v1 uses type stable_diffusion
@@ -372,12 +372,7 @@ class TextPrompt:
     ):
         if self._output is None or self._clip != clip:
             text = self.prepare(w, style_prompt)
-
-            if clip.arch is Arch.qwen_e and images:
-                image = w.image_stitch(images)
-                self._output = w.text_encode_qwen_image_edit(clip.model, None, image, text)
-            else:
-                self._output = w.clip_text_encode(clip.model, text)
+            self._output = w.clip_text_encode(clip.model, text)
 
             self._clip = clip
         return self._output
@@ -535,17 +530,6 @@ def apply_reference_conditioning(
             if images:
                 prompt = w.reference_multi_latent(prompt.positive, prompt.negative, vae, images)
             input_latent = None
-        case Arch.qwen_e:
-            if len(extra_images) > 0:
-                if cond.edit_reference and input_image:
-                    extra_images.insert(0, input_image)
-                input = w.image_stitch(extra_images)
-                latent = vae_encode(w, vae, input, tiled_vae)
-                prompt = add_ref(prompt, latent)
-            elif cond.edit_reference and input_image:
-                input_latent = vae_encode(w, vae, input_image, tiled_vae)
-                prompt = add_ref(prompt, input_latent)
-
     return prompt, input_latent
 
 

@@ -71,7 +71,6 @@ class Arch(Enum):
     flux2_dev = "Flux 2 Dev"
     flux3 = "Flux 3 Klein"
     qwen = "Qwen"
-    qwen_e = "Qwen Edit"
     qwen_e_p = "Qwen Edit Plus"
     qwen2 = "Qwen 2"
     anima = "Anima"
@@ -101,8 +100,7 @@ class Arch(Enum):
         if string == "qwen-image" and "edit" in filename:
             if "2509" in filename or "2511" in filename:
                 return Arch.qwen_e_p
-            else:
-                return Arch.qwen_e
+            return None  # the original versionless Qwen-Image-Edit is not supported
         if string == "qwen-image":
             return Arch.qwen
         if string == "qwen-image21":
@@ -155,7 +153,7 @@ class Arch(Enum):
 
     @property
     def is_edit(self):  # edit models make changes to input images
-        return self in [Arch.qwen_e, Arch.qwen_e_p, Arch.joyai]
+        return self in [Arch.qwen_e_p, Arch.joyai]
 
     @property
     def supports_same_model_edit(self):  # can serve edit mode with the same model
@@ -179,7 +177,7 @@ class Arch(Enum):
 
     @property
     def is_qwen_like(self):
-        return self in [Arch.qwen, Arch.qwen_e, Arch.qwen_e_p]
+        return self in [Arch.qwen, Arch.qwen_e_p]
 
     @property
     def text_encoders(self):
@@ -190,7 +188,7 @@ class Arch(Enum):
                 return ["qwen_3_8b"]
             case Arch.flux2_dev:
                 return ["mistral_3_small"]
-            case Arch.qwen | Arch.qwen_e | Arch.qwen_e_p:
+            case Arch.qwen | Arch.qwen_e_p:
                 return ["qwen"]
             case Arch.qwen2:
                 return ["qwen_3vl_8b"]
@@ -223,7 +221,6 @@ class Arch(Enum):
             Arch.flux2_dev,
             Arch.flux3,
             Arch.qwen,
-            Arch.qwen_e,
             Arch.qwen_e_p,
             Arch.qwen2,
             Arch.anima,
@@ -624,7 +621,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.vae, Arch.flux2_dev, "default"): ["full_encoder_small_decoder", "flux2"],
     resource_id(ResourceKind.vae, Arch.flux3, "default"): ["flux2"],
     resource_id(ResourceKind.vae, Arch.qwen, "default"): ["qwen"],
-    resource_id(ResourceKind.vae, Arch.qwen_e, "default"): ["qwen"],
+
     resource_id(ResourceKind.vae, Arch.qwen_e_p, "default"): ["qwen"],
 
     resource_id(ResourceKind.vae, Arch.qwen2, "default"): ["qwen_image_2.1_vae"],
@@ -642,7 +639,6 @@ search_paths: dict[str, list[str]] = {
 
 required_resource_ids = {
     ResourceId(ResourceKind.text_encoder, Arch.qwen, "qwen"),
-    ResourceId(ResourceKind.text_encoder, Arch.qwen_e, "qwen"),
     ResourceId(ResourceKind.text_encoder, Arch.qwen_e_p, "qwen"),
     ResourceId(ResourceKind.text_encoder, Arch.qwen2, "qwen_3vl_8b"),
     ResourceId(ResourceKind.text_encoder, Arch.anima, "qwen_3_06b"),
@@ -655,7 +651,6 @@ required_resource_ids = {
     ResourceId(ResourceKind.upscaler, Arch.all, UpscalerName.fast_2x),
     ResourceId(ResourceKind.inpaint, Arch.all, "default"),
     ResourceId(ResourceKind.vae, Arch.qwen, "default"),
-    ResourceId(ResourceKind.vae, Arch.qwen_e, "default"),
     ResourceId(ResourceKind.vae, Arch.qwen_e_p, "default"),
     ResourceId(ResourceKind.vae, Arch.qwen2, "default"),
     ResourceId(ResourceKind.vae, Arch.anima, "default"),

@@ -83,9 +83,6 @@ def test_inpaint_params():
     f = detect_inpaint(InpaintMode.fill, bounds, Arch.zimage, prompt, 1.0)
     assert f.fill is FillMode.none
 
-    h = detect_inpaint(InpaintMode.fill, bounds, Arch.qwen_e, no_cond, 1.0)
-    assert h.fill is FillMode.none
-
 
 def test_anima_lllite_control_workflow():
     w = ComfyWorkflow()
