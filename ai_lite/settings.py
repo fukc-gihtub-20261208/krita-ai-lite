@@ -311,7 +311,7 @@ class Settings(QObject):
     _recent_styles = Setting(
         "Recent Styles",
         [
-            "built-in/edit-flux2.json",
+            "built-in/flux2-klein.json",
             "built-in/z-image-turbo.json",
             "built-in/qwen-edit.json",
             "built-in/qwen.json",
