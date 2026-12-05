@@ -312,7 +312,7 @@ class Settings(QObject):
         "Recent Styles",
         [
             "built-in/edit-flux2.json",
-            "built-in/cinematic-photo-zimage.json",
+            "built-in/z-image-turbo.json",
             "built-in/qwen-edit.json",
             "built-in/qwen.json",
         ],
