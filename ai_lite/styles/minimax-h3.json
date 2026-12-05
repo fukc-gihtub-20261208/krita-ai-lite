@@ -5,6 +5,7 @@
     "checkpoints": [
         "minimax_h3_image_pruned_int8_convrot.safetensors",
         "minimax_h3_image_pruned_w4a8.safetensors",
+        "minimax_h3_image_pruned_bf16.safetensors",
         "MiniMax-H3-Image"
     ],
     "loras": [],
