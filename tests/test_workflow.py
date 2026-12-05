@@ -598,7 +598,9 @@ def test_flux2_dev_edit_workflow():
 
 def test_flux2_dev_turbo_job():
     """The turbo sampler preset resolves and loads the official Turbo LoRA."""
-    style = ensure(Style.load(Styles.default_builtin_folder / "flux2-dev-turbo.json"))
+    style = ensure(Style.load(Styles.default_builtin_folder / "flux2-dev.json"))
+    style.sampler = "Flux 2 Dev Turbo - Euler"
+    style.sampler_steps = 8
     style.checkpoints = ["F2DEV"]
     models = _flux2_dev_models()
 
