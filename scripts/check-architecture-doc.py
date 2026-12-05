@@ -345,8 +345,11 @@ def main(argv=None):
     lines = text.split("\n")
     masked_lines, fences, diagrams = mask_fences(lines, rep)
     masked = "\n".join(masked_lines)
+    # Offsets must come from masked_lines: spans are found in `masked`, and
+    # fenced lines are blanked there, so raw line lengths would drift by the
+    # number of characters removed and misattribute every finding after a fence.
     offsets = [0]
-    for ln in lines:
+    for ln in masked_lines:
         offsets.append(offsets[-1] + len(ln) + 1)
 
     def line_of(pos):
