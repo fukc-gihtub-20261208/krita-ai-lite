@@ -3,8 +3,8 @@
     "version": 2,
     "architecture": "auto",
     "checkpoints": [
-        "fibo2_dev_bf16.safetensors",
-        "fibo2_dev_int8_convrot.safetensors"
+        "fibo2_dev_int8_convrot.safetensors",
+        "fibo2_dev_bf16.safetensors"
     ],
     "loras": [],
     "style_prompt": "",

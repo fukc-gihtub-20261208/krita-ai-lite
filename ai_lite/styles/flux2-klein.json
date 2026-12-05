@@ -3,11 +3,11 @@
     "version": 1,
     "architecture": "auto",
     "checkpoints": [
-        "flux-2-klein-4b-nvfp4.safetensors",
-        "flux-2-klein-4b-fp8.safetensors",
+        "flux-2-klein-4b_i8.safetensors",
         "flux-2-klein-4b.safetensors",
-        "flux-2-klein-4b-Q6_K.gguf",
-        "Flux-2-Klein-4B"
+        "flux-2-klein-9b_int8_convrot.safetensors",
+        "flux-2-klein-base-9b_i8.safetensors",
+        "flux-2-klein-base-4b.safetensors"
     ],
     "loras": [],
     "style_prompt": "",
