@@ -82,9 +82,18 @@ Reason: a permanent fork needs an actually small codebase, not a switchable one.
 
 ## Build, test, check
 
-**Stack.** Python 3.12 dev environment created with `uv`, matching CI; the codebase stays Python 3.10
-compatible (ruff targets `py310`) because it ships into Krita's interpreter. Tests: pytest with PyQt6
+**Stack.** The dev venv is created with `uv` and uses the same Python version CI does
+(`.github/workflows`); the codebase stays compatible with Krita's older interpreter — the floor is
+pinned by `requires-python` and ruff's target version in `pyproject.toml`. Tests: pytest with PyQt6
 offscreen. Lint: ruff. Types: pyright.
+
+Setup once per clone, before the first build or test run:
+
+```sh
+uv venv .venv --python 3.12 && uv pip install -r requirements.txt
+git submodule update --init
+python3 scripts/githooks.py install
+```
 
 ```sh
 scripts/check.sh                          # per-increment gate (minutes)
@@ -95,12 +104,9 @@ python scripts/design.py --exit           # UI smoke check; --script ui.py drive
 ```
 
 - **[gate]** `scripts/check.sh` runs: ruff format check, ruff lint, pyright, `pytest tests --ci`,
-  and `scripts/design.py --exit`. It activates `.venv` and initializes submodules itself.
-- Setup once per clone: `uv venv .venv --python 3.12 && uv pip install -r requirements.txt`, then
-  `git submodule update --init`, then `python3 scripts/githooks.py install`.
+  and the design.py UI smoke check. It activates `.venv` and initializes submodules itself.
 - Inference tests (`test_workflow.py` and friends) skip when no ComfyUI server is reachable.
-- Tee long output to a log before filtering (`cmd 2>&1 | tee build.log | grep error`) so the full
-  context survives.
+- Tee long output to a log before filtering, so the full context survives to reread.
 
 ## Layout and where to look
 
@@ -131,8 +137,8 @@ python scripts/design.py --exit           # UI smoke check; --script ui.py drive
 
 ## Conventions
 
-- **Commits:** Conventional Commits (`feat|fix|docs|refactor|test|chore`); the `commit-msg` hook
-  rejects others. One increment per commit, leaving the tree building and green.
+- **Commits:** Conventional Commits (accepted types are in `.githooks/config.toml`); the `commit-msg`
+  hook rejects others. One increment per commit, leaving the tree building and green.
 - **Code style:** no docstrings on small, intuitive functions; `snake_case` for enums and constants;
   imports at the top of the file; omit type annotations that are inferable.
 - **Tests:** never mock parts of this project and never monkeypatch; the allowed doubles are Krita
@@ -173,8 +179,8 @@ exemplar, and run that one test file to confirm the baseline. A failure that pre
 reported, not silently fixed inside your commit.
 
 **Success criteria.** Restate the request as a check you can run before coding: a bug is a failing
-test that reproduces it; a refactor is the existing suite passing before and after with no observable
-change; a generation change is a workflow test run you have inspected.
+test that reproduces it; a refactor is the existing checks exiting 0 before and after, with no
+observable change; a generation change is a workflow test run you have inspected.
 
 **Increment loop.** Smallest change that can be verified, then the fast check, then
 `scripts/check.sh`, then commit.
@@ -241,7 +247,7 @@ changes in their own commit.
 
 ## Task triage
 
-Scale what you run to the blast radius; print `Size: small | medium | large` and which tests you
+Scale what you run to the blast radius; print its size (small, medium or large) and which tests you
 will run, before starting.
 
 - **small:** docs or a one-file mechanical edit. Run the checks covering what you touched.
