@@ -64,9 +64,9 @@ def checkpoint_icon(arch: Arch, format: FileFormat | None = None, client: Client
     elif arch.is_qwen_like or arch is Arch.qwen2:
         return icon("sd-version-qwen")
     elif arch is Arch.joyai or arch is Arch.minimax_h3:
-        # no dedicated artwork for these families; both condition on a Qwen3-VL
-        # text encoder, so reuse the Qwen badge instead of the warning fallback
-        return icon("sd-version-qwen")
+        # families without dedicated artwork get the neutral badge, not the
+        # warning fallback, which is reserved for unresolved/missing models
+        return icon("sd-version-default")
     elif arch is Arch.zimage:
         return icon("sd-version-z-image")
     elif arch is Arch.anima:
