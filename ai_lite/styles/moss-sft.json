@@ -8,7 +8,7 @@
     ],
     "loras": [],
     "style_prompt": "",
-    "negative_prompt": "",
+    "negative_prompt": "worst quality, bad anatomy, watermark, jpeg artifact",
     "vae": "Checkpoint Default",
     "v_prediction_zsnr": false,
     "rescale_cfg": 0,
