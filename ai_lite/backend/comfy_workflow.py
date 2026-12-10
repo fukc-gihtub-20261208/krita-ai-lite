@@ -851,7 +851,7 @@ class ComfyWorkflow:
     def reference_multi_latent(
         self,
         positive: Output,
-        negative: Output,
+        negative: Output | None,
         vae: Output,
         images: list[Output],
         megapixels=1.0,
@@ -871,6 +871,18 @@ class ComfyWorkflow:
             args[f"images.image{i}"] = image
         positive, negative, _ = self.add("ReferenceMultiLatent", 3, **args)
         return ConditioningOutput(positive, negative)
+
+    def reference_multi_latent_edit(self, positive: Output, vae: Output, images: list[Output]):
+        """ReferenceMultiLatent in "keep resolution" mode without a negative branch - the
+        official Ideogram 4.6 edit recipe. Returns the conditioning pair plus the node's empty
+        latent (the first reference latent x 0.0), which that recipe samples from."""
+        assert 1 <= len(images) <= 10, "Expected 1 to 10 reference images"
+        # DynamicCombo widget inputs are passed as separate "name" and "name.sub" entries
+        args: dict[str, Any] = {"positive": positive, "vae": vae, "resolution": "keep resolution"}
+        for i, image in enumerate(images):
+            args[f"images.image{i}"] = image
+        positive, negative, latent = self.add("ReferenceMultiLatent", 3, **args)
+        return ConditioningOutput(positive, negative), latent
 
     def background_region(self, conditioning: Output):
         return self.add("ETN_BackgroundRegion", 1, conditioning=conditioning)
@@ -1096,6 +1108,18 @@ class ComfyWorkflow:
             resolution_steps=resolution_steps,
         )
 
+    def resize_to_multiple(self, image: Output, multiple: int, method="lanczos"):
+        # ResizeImageMaskNode "stretch to multiple" floors to the multiple and
+        # stretches slightly instead of cropping; DynamicCombo sub-widgets are
+        # passed as "name.sub" entries, as in reference_multi_latent
+        args: dict[str, Any] = {
+            "input": image,
+            "resize_type": "stretch to multiple",
+            "resize_type.multiple": multiple,
+            "scale_method": method,
+        }
+        return self.add("ResizeImageMaskNode", 1, **args)
+
     def scale_image(self, image: Output, extent: Extent, method="lanczos"):
         return self.add(
             "ImageScale",
@@ -1147,6 +1171,20 @@ class ComfyWorkflow:
             reference=reference,
             exclude_mask=exclude_mask,
             strength=strength,
+        )
+
+    def ideogram46_snapback(self, image: Output, reference: Output):
+        # the official edit recipe restores the pixels an edit did not change from
+        # the reference; the values are the parameters the templates ship
+        return self.add(
+            "Ideogram46Snapback",
+            1,
+            image=image,
+            reference=reference,
+            change_threshold=15.0,
+            blur=8.0,
+            feather=60.0,
+            shade_match=True,
         )
 
     def crop_mask(self, mask: Output, bounds: Bounds):

@@ -995,6 +995,32 @@ def _ideogram_style():
     return style
 
 
+def _create_ideogram_workflow(
+    kind: WorkflowKind,
+    canvas: Image | Extent | None = None,
+    cond: ConditioningInput | None = None,
+    edit_reference: bool = False,
+):
+    files = FileLibrary(FileCollection(), FileCollection())
+    models = _ideogram_models()
+    style = _ideogram_style()
+    cond = cond or ConditioningInput("make it night")
+    cond.edit_reference = edit_reference
+    prepared = workflow.prepare_prompts(cond, style, default_seed, Arch.ideogram46, files=files)
+    i = workflow.prepare(
+        kind,
+        canvas if canvas is not None else Extent(1024, 1024),
+        prepared.conditioning,
+        style,
+        default_seed,
+        models,
+        files,
+        default_perf,
+        loras=prepared.loras,
+    )
+    return workflow.create(i, models)
+
+
 def test_ideogram46_t2i_job():
     """The style's sampler preset and cfg-free guidance land on the request as declared."""
     job = workflow.prepare(
@@ -1061,6 +1087,65 @@ def test_ideogram46_t2i_workflow():
     assert sampling["inputs"]["sigmas"] == [node_id("Ideogram4Scheduler"), 0]
     assert sampling["inputs"]["latent_image"] == [node_id("EmptyFlux2LatentImage"), 0]
     assert not any(n["class_type"] == "LoraLoader" for n in w.root.values())
+
+
+def test_ideogram46_edit_job():
+    """Edit mode keeps the reference request and the cfg-free sampling; no LoRA is involved."""
+    job = workflow.prepare(
+        WorkflowKind.refine,
+        Image.create(Extent(1024, 1024)),
+        ConditioningInput("make it night", is_editing=True, edit_reference=True),
+        _ideogram_style(),
+        seed=7,
+        models=_ideogram_models(),
+        files=FileLibrary(FileCollection(), FileCollection()),
+        perf=PerformanceSettings(),
+    )
+    sampling = ensure(job.sampling)
+    assert sampling.scheduler == "ideogram46"
+    assert abs(sampling.cfg_scale - 1.0) < 1e-9
+    assert job.conditioning and job.conditioning.edit_reference
+    assert ensure(job.models).loras == []
+
+
+def test_ideogram46_edit_workflow():
+    """The edit graph: references floored to the 32 px grid feed ReferenceMultiLatent, whose
+    zeroed reference latent is the init latent; snapback restores the original pixels."""
+    w = _create_ideogram_workflow(
+        WorkflowKind.refine, canvas=Image.create(Extent(1000, 700)), edit_reference=True
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    def all_of(cls):
+        return [n for n in w.root.values() if n["class_type"] == cls]
+
+    resize = all_of("ResizeImageMaskNode")
+    assert len(resize) == 1
+    assert resize[0]["inputs"]["resize_type"] == "stretch to multiple"
+    assert resize[0]["inputs"]["resize_type.multiple"] == 32
+    assert resize[0]["inputs"]["scale_method"] == "lanczos"
+    rml = w.root[node_id("ReferenceMultiLatent")]
+    assert rml["inputs"]["resolution"] == "keep resolution"
+    assert rml["inputs"]["images.image0"] == [node_id("ResizeImageMaskNode"), 0]
+    assert rml["inputs"]["vae"] == [node_id("VAELoader"), 0]
+    assert "negative" not in rml["inputs"]
+    sampling = w.root[node_id("SamplerCustomAdvanced")]
+    # the init latent is the node's zeroed reference latent, never an encoding of the canvas
+    assert sampling["inputs"]["latent_image"] == [node_id("ReferenceMultiLatent"), 2]
+    assert not all_of("VAEEncode")
+    assert w.root[node_id("BasicGuider")]["inputs"]["conditioning"] == [
+        node_id("ReferenceMultiLatent"),
+        0,
+    ]
+    # the reference travels as-is and is floored to the grid: 1000x700 -> 992x672
+    sched = w.root[node_id("Ideogram4Scheduler")]
+    assert sched["inputs"]["width"] == 992
+    assert sched["inputs"]["height"] == 672
+    snap = w.root[node_id("Ideogram46Snapback")]
+    assert snap["inputs"]["image"] == [node_id("VAEDecode"), 0]
+    assert snap["inputs"]["reference"] == resize[0]["inputs"]["input"]
 
 
 def test_qwen21_turbo_sampling():
@@ -1769,6 +1854,7 @@ def test_refine_live(qtapp, client):
         Arch.flux2_dev,
         Arch.joyai,
         Arch.minimax_h3,
+        Arch.ideogram46,
     ],
 )
 def test_edit(qtapp, client, arch):

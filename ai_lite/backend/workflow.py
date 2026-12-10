@@ -596,6 +596,18 @@ def encode_prompt(
             negative = cond.negative.prepare(w) if cond.negative else ""
             prompt = w.text_encode_moss_edit(clip.model, vae, ref_images, positive, negative)
             return prompt, None  # note: init latent is fully replaced at denoise 1.0
+        elif arch is Arch.ideogram46 and cond.edit_reference:
+            # Ideogram 4.6 edit, official geometry: references are floored to the
+            # 32 px grid, encoded in ReferenceMultiLatent "keep resolution" mode,
+            # and the node's zeroed first-reference latent replaces the empty one;
+            # the plain prompt is what gets encoded (the magic-prompt rewrite is
+            # not ported)
+            positive = cond.positive.prepare(w, cond.style_prompt)
+            resized = [w.resize_to_multiple(i, 32, "lanczos") for i in ref_images]
+            prompt, latent = w.reference_multi_latent_edit(
+                w.clip_text_encode(clip.model, positive), vae, resized
+            )
+            return prompt, latent
         elif arch is Arch.boogu and ref_images:
             # Boogu edit: references enter the text encoder as VL images and as reference
             # latents of both branches; plain text encoding (as in the t2i template) is
@@ -1142,7 +1154,11 @@ def refine(
     model, clip, vae = load_checkpoint_with_lora(w, checkpoint, models.all, cond.edit_reference)
     model, regions = apply_attention_mask(w, model, cond, clip, extent.initial)
     in_image = w.load_image(image, alpha=models.arch.supports_alpha)
-    in_image = scale_to_initial(extent, w, in_image, models)
+    # the Ideogram edit geometry follows the reference image as it arrives, as its
+    # templates do; every other flow scales the input to the initial extent
+    ideogram_edit = models.arch is Arch.ideogram46 and cond.edit_reference
+    if not ideogram_edit:
+        in_image = scale_to_initial(extent, w, in_image, models)
     prompt, latent = encode_prompt(
         w,
         cond,
@@ -1157,9 +1173,20 @@ def refine(
     latent = latent or vae_encode(w, vae, in_image, checkpoint.tiled_vae)
     latent_batch = w.batch_latent(latent, misc.batch_count)
     model, prompt = apply_control(w, model, prompt, cond.all_control, extent.desired, vae, models)
-    sampler_params = _sampler_params(sampling, extent.desired)
+    if ideogram_edit:
+        # the ReferenceMultiLatent latent sits on the floored reference grid, not on
+        # the planned extent, so the scheduler has to describe that grid
+        sample_extent = Extent(
+            max(extent.input.width // 32 * 32, 32), max(extent.input.height // 32 * 32, 32)
+        )
+    else:
+        sample_extent = extent.desired
+    sampler_params = _sampler_params(sampling, sample_extent)
     sampler = w.sampler_custom_advanced(model, prompt, latent_batch, models.arch, **sampler_params)
     out_image = vae_decode(w, vae, sampler, checkpoint.tiled_vae)
+    if ideogram_edit:
+        # restore unchanged pixels and the reference size, as the official recipe
+        out_image = w.ideogram46_snapback(out_image, in_image)
     out_image = scale_to_target(extent, w, out_image, models)
     w.send_image(out_image)
     return w
@@ -1708,7 +1735,10 @@ def prepare(
         i.images, i.batch_count = resolution.prepare_image(
             canvas, arch, style, perf, downscale=False
         )
-        downscale_all_control_images(i.conditioning, canvas.extent, i.images.extent.desired)
+        # the Ideogram edit geometry follows the reference as it arrives; its
+        # templates never downscale references, only snap them to the 32 px grid
+        if not (arch is Arch.ideogram46 and cond.edit_reference):
+            downscale_all_control_images(i.conditioning, canvas.extent, i.images.extent.desired)
 
     elif kind is WorkflowKind.refine_region:
         assert isinstance(canvas, Image) and mask and inpaint and style
@@ -1718,7 +1748,8 @@ def prepare(
         )
         i.images.hires_mask = mask.to_image(canvas.extent)
         i.inpaint = InpaintParams.clamped(inpaint)
-        downscale_all_control_images(i.conditioning, canvas.extent, i.images.extent.desired)
+        if not (arch is Arch.ideogram46 and cond.edit_reference):
+            downscale_all_control_images(i.conditioning, canvas.extent, i.images.extent.desired)
 
     elif kind is WorkflowKind.upscale_tiled:
         assert isinstance(canvas, Image) and style
