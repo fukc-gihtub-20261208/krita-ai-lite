@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
+
 from ai_lite.settings import PerformancePreset, Setting, Settings
 from ai_lite.style import (
     SamplerPreset,
@@ -285,6 +287,26 @@ def test_sampler_preset_conversion():
     presets = SamplerPresets()
     for old, new in style_legacy_map.items():
         assert presets[old] == presets[new]
+
+
+@pytest.mark.parametrize("is_live", [False, True])
+def test_fixed_sampler_steps(is_live):
+    style = Style(Path("test_style.json"))
+    style.sampler = style.live_sampler = "Qwen Image 2.1 Turbo - Euler"
+    style.sampler_steps = style.live_sampler_steps = 42
+
+    preset = SamplerPresets.instance()[style.sampler]
+    assert preset.fixed_step_count
+    assert style.get_steps(is_live) == (0, 8)
+
+
+@pytest.mark.parametrize("is_live", [False, True])
+def test_sampler_steps_override(is_live):
+    style = Style(Path("test_style.json"))
+    style.sampler_steps = style.live_sampler_steps = 42
+    preset = SamplerPresets.instance()[style.live_sampler if is_live else style.sampler]
+    assert not preset.fixed_step_count
+    assert style.get_steps(is_live) == (preset.minimum_steps, 42)
 
 
 def _make_style(tmp_path, filename: str, name: str) -> Style:

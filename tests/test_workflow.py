@@ -1161,28 +1161,18 @@ def test_qwen21_turbo_sampling():
     assert not any(n["class_type"] == "BasicScheduler" for n in w.root.values())
 
 
-def test_qwen21_turbo_sampler_override():
-    turbo = CheckpointInput("qwen_image_2.1_turbo_int8_convrot.safetensors", Arch.qwen2)
-    sampling = SamplingInput("dpmpp_2m", "karras", 5.5, 20, 10, 42)
-    workflow._fix_qwen21_turbo(turbo, sampling)
+@pytest.mark.parametrize("is_live", [False, True])
+@pytest.mark.parametrize("strength, start_step", [(1.0, 0), (0.75, 2), (0.5, 4), (0.25, 6)])
+def test_fixed_step_sampling(is_live, strength, start_step):
+    style = Style(Path("test_style.json"))
+    style.sampler = style.live_sampler = "Qwen Image 2.1 Turbo - Euler"
+    style.sampler_steps = style.live_sampler_steps = 42
+
+    sampling = workflow.sampling_from_style(style, strength, is_live)
     assert sampling.sampler == "euler"
     assert sampling.scheduler == "qwen21_turbo"
     assert sampling.total_steps == 8
-    assert sampling.start_step == 4
-
-    base = CheckpointInput("qwen_image_2.1_int8_convrot.safetensors", Arch.qwen2)
-    unchanged = SamplingInput("dpmpp_2m", "karras", 5.5, 20, 10, 42)
-    workflow._fix_qwen21_turbo(base, unchanged)
-    assert unchanged.sampler == "dpmpp_2m"
-    assert unchanged.scheduler == "karras"
-    assert unchanged.total_steps == 20
-
-    zimage = CheckpointInput("z_image_turbo_fp8_e4m3fn.safetensors", Arch.zimage)
-    other = SamplingInput("euler_ancestral", "sgm_uniform", 1.0, 8, 0, 7)
-    workflow._fix_qwen21_turbo(zimage, other)
-    assert other.sampler == "euler_ancestral"
-    assert other.scheduler == "sgm_uniform"
-    assert other.total_steps == 8
+    assert sampling.start_step == start_step
 
 
 def test_prepare_lora():
