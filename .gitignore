@@ -14,9 +14,6 @@ scripts/docker/ComfyUI
 scripts/downloads
 service
 tests/data/*.safetensors
-# local-only golden suite: fixtures are valid only on the GPU they were authored on
-tests/golden/
-tests/test_golden.py
 tests/server
 tests/results
 tests/benchmark

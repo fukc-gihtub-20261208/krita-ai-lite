@@ -13,10 +13,6 @@ from ai_lite.document import KritaDocument
 
 from .config import result_dir
 
-# test_golden.py is local-only (gitignored, valid only on the GPU its fixtures were
-# authored on) but may be present in a working tree; never collect it automatically.
-collect_ignore = ["test_golden.py"]
-
 # Create the Qt application instance at module level, before any test module is
 # imported (collected).  Several modules create QTimers at import time
 # (e.g. PoseLayers in document.py), and Qt requires QCoreApplication to exist

@@ -249,7 +249,6 @@ changes in their own commit.
 | `pytest tests --ci` skips `test_client.py` / inference tests | no generation was actually verified | they skip when no ComfyUI is reachable at `127.0.0.1:8188`; run `tests/test_workflow.py` against a real server to verify generation |
 | Qt without a display | `QApplication`/libEGL import errors | `QT_QPA_PLATFORM=offscreen` (conftest and gate set it) |
 | core-node autogrow inputs named per-node (`images.image0` vs `images.image_0`) | graph test passes with the builder's own names; server fails "unexpected keyword argument" | take input names from the template workflow or `object_info`, never from a sibling builder |
-| golden-image tests pass on one machine, fail on another | seeded output of the same workflow and models differs visibly between GPU models; expected floating-point behaviour of the GPU libraries, not a bug | bit-exact output requires the same physical GPU, so the tree carries no bit-exact image fixtures; judge generation by recipe match against a template run on one reference GPU, with tolerances |
 
 ## Task triage
 
