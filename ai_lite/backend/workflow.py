@@ -585,6 +585,11 @@ def encode_prompt(
         elif arch is Arch.moss and cond.edit_reference:
             # core MOSS edit conditioning: references enter the text encoder as VL images
             # and as reference latents via the VAE; both branches carry the same images
+            # the node uses references at the size they arrive, and the per-layer
+            # reference KV grows with reference pixels: cap them at the 1 MP of the
+            # official template (lanczos, 16-step sizes), downscale only
+            if width * height > 1_000_000:
+                ref_images = [w.scale_to_total_pixels(i, 1.0) for i in ref_images]
             positive = cond.positive.prepare(w, cond.style_prompt)
             negative = cond.negative.prepare(w) if cond.negative else ""
             prompt = w.text_encode_moss_edit(clip.model, vae, ref_images, positive, negative)

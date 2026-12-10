@@ -944,6 +944,35 @@ def test_moss_image_edit_prompts():
     assert result.conditioning.positive == "inpaint prompt"
 
 
+def test_moss_image_edit_reference_cap():
+    """MOSS edit references are capped at the 1 MP of the official template, downscale only."""
+    models = _moss_models()
+    checkpoint = CheckpointInput("MOSS", Arch.moss, rescale_cfg=0)
+    cond = workflow.Conditioning(
+        workflow.TextPrompt("make it night", ""), workflow.TextPrompt("", ""), edit_reference=True
+    )
+    w = ComfyWorkflow()
+    _model, clip, vae = workflow.load_checkpoint_with_lora(w, checkpoint, models, True)
+    image = w.empty_image(Extent(64, 64), 0)
+    workflow.encode_prompt(w, cond, clip, vae, None, image, width=2000, height=2000)
+
+    scales = [n for n in w.root.values() if n["class_type"] == "ImageScaleToTotalPixels"]
+    assert len(scales) == 1
+    assert abs(scales[0]["inputs"]["megapixels"] - 1.0) < 1e-9
+    assert scales[0]["inputs"]["resolution_steps"] == 16
+    scale_id = next(k for k, n in w.root.items() if n is scales[0])
+    tees = [n for n in w.root.values() if n["class_type"] == "TextEncodeMOSSImageEdit"]
+    assert len(tees) == 2
+    for tee in tees:
+        assert tee["inputs"]["images.image_0"] == [scale_id, 0]
+
+    small = ComfyWorkflow()
+    _model, clip, vae = workflow.load_checkpoint_with_lora(small, checkpoint, models, True)
+    image = small.empty_image(Extent(64, 64), 0)
+    workflow.encode_prompt(small, cond, clip, vae, None, image, width=512, height=512)
+    assert not any(n["class_type"] == "ImageScaleToTotalPixels" for n in small.root.values())
+
+
 def test_qwen21_turbo_sampling():
     w = ComfyWorkflow()
     model = w.load_diffusion_model("qwen_image_2.1_turbo_int8_convrot.safetensors")

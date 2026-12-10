@@ -1048,6 +1048,16 @@ class ComfyWorkflow:
             height=bounds.height,
         )
 
+    def scale_to_total_pixels(self, image: Output, megapixels: float, resolution_steps=16):
+        return self.add(
+            "ImageScaleToTotalPixels",
+            1,
+            image=image,
+            upscale_method="lanczos",
+            megapixels=megapixels,
+            resolution_steps=resolution_steps,
+        )
+
     def scale_image(self, image: Output, extent: Extent, method="lanczos"):
         return self.add(
             "ImageScale",
