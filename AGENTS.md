@@ -30,7 +30,8 @@ belong in this tree: a hosted/online generation service, a bundled ComfyUI serve
 launching, upgrading, uninstalling it), downloading models from within the plugin, an NSFW filter,
 plugin self-updates, links pointing at the upstream project (docs site, GitHub, Discord),
 Windows/macOS platform integration beyond OS-type detection (subprocess wrapping, process job
-objects, long-path zip, system-encoding detection), and support for obsolete models. Changing
+objects, long-path zip, system-encoding detection), GGUF quantized models (ComfyUI-GGUF pack
+loading), and support for obsolete models. Changing
 scope means editing this list first, in its own commit, with the reason.
 
 ## Decisions that shape everything

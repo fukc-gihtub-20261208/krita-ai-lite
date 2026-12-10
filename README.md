@@ -18,6 +18,7 @@ Non-goals:
 - Automatic plugin updates
 - Windows/macOS support (tested on Linux only)
 - Support for obsolete models (SD 1.5, SDXL, Flux.1, etc.)
+- GGUF quantized models (ComfyUI-GGUF pack)
 
 ## Requirements
 
