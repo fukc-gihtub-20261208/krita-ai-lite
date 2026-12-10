@@ -137,8 +137,9 @@ class ScaledExtent(NamedTuple):
 # required latent compression factor, or to avoid border artifacts with UNET models.
 def diffusion_multiple(arch: Arch):
     # MiniMax H3 Image conditions and samples at a size the conditioning node takes
-    # as-is; its official recipe resizes references and output to multiples of 32
-    if arch in (Arch.qwen2, Arch.minimax_h3):
+    # as-is; its official recipe resizes references and output to multiples of 32.
+    # Ideogram 4.6 grids references and generated images by 32, as its templates do
+    if arch in (Arch.qwen2, Arch.minimax_h3, Arch.ideogram46):
         return 32
     return 16
 

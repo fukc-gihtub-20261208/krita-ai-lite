@@ -29,9 +29,9 @@ Non-goals:
   - [ComfyUI-Tooling-Nodes](https://github.com/Acly/comfyui-tooling-nodes)
   - [ComfyUI Inpaint Nodes](https://github.com/Acly/comfyui-inpaint-nodes)
 - Model files for the base models you want to generate with (Flux 2/3, Qwen Image, Z-Image,
-  Krea 2, Boogu, Fibo, MOSS, Anima, JoyAI, MiniMax H3, etc.). When you connect, the Connection
-  tab lists exactly which models are missing for each base model it detects, and the plugin's
-  `client.log` has the details.
+  Krea 2, Boogu, Fibo, MOSS, Anima, JoyAI, MiniMax H3, Ideogram, etc.). When you connect, the
+  Connection tab lists exactly which models are missing for each base model it detects, and the
+  plugin's `client.log` has the details.
 
 ## Installation
 

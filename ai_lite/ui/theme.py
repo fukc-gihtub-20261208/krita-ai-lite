@@ -63,7 +63,7 @@ def checkpoint_icon(arch: Arch, format: FileFormat | None = None, client: Client
         return icon("sd-version-flux-2")
     elif arch.is_qwen_like or arch is Arch.qwen2:
         return icon("sd-version-qwen")
-    elif arch is Arch.joyai or arch is Arch.minimax_h3:
+    elif arch is Arch.joyai or arch is Arch.minimax_h3 or arch is Arch.ideogram46:
         # families without dedicated artwork get the neutral badge, not the
         # warning fallback, which is reserved for unresolved/missing models
         return icon("sd-version-default")

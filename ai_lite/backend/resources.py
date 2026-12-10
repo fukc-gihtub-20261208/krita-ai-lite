@@ -69,6 +69,7 @@ class Arch(Enum):
     moss = "Moss"
     joyai = "JoyAI Image Edit"
     minimax_h3 = "MiniMax H3 Image"
+    ideogram46 = "Ideogram 4.6"
 
     auto = "Automatic"
     all = "All"
@@ -110,6 +111,12 @@ class Arch(Enum):
             return Arch.joyai
         if string in {"minimax-h3-image", "minimax_h3_image"}:
             return Arch.minimax_h3
+        if string == "ideogram-4.6":
+            return Arch.ideogram46
+        if string == "unknown" and "ideogram_4.6" in filename:
+            # an unpatched tooling-nodes reports unknown; only the filename
+            # separates 4.6 from the unsupported 4.x checkpoints
+            return Arch.ideogram46
         return None
 
     @staticmethod
@@ -152,6 +159,7 @@ class Arch(Enum):
             or self is Arch.fibo2
             or self is Arch.boogu
             or self is Arch.minimax_h3
+            or self is Arch.ideogram46
         )
 
     @property
@@ -193,6 +201,8 @@ class Arch(Enum):
                 return ["qwen3vl_8b_joyimage"]
             case Arch.minimax_h3:
                 return ["qwen3vl_32b_minimax"]
+            case Arch.ideogram46:
+                return ["qwen_3vl_8b"]
             case _:
                 raise ValueError(f"Unsupported architecture: {self}")
 
@@ -215,6 +225,7 @@ class Arch(Enum):
             Arch.moss,
             Arch.joyai,
             Arch.minimax_h3,
+            Arch.ideogram46,
         ]
 
 
@@ -452,6 +463,7 @@ search_paths: dict[str, list[str]] = {
     resource_id(ResourceKind.vae, Arch.moss, "default"): ["flux2-vae_small", "flux2"],
     resource_id(ResourceKind.vae, Arch.joyai, "default"): ["wan_2.1", "wan2.1", "wan2-1"],
     resource_id(ResourceKind.vae, Arch.minimax_h3, "default"): ["minimax_h3_image_vae", "minimax_h3"],
+    resource_id(ResourceKind.vae, Arch.ideogram46, "default"): ["flux2"],
 }
 # fmt: on
 
@@ -491,4 +503,6 @@ required_resource_ids = {
     ResourceId(ResourceKind.vae, Arch.joyai, "default"),
     ResourceId(ResourceKind.text_encoder, Arch.minimax_h3, "qwen3vl_32b_minimax"),
     ResourceId(ResourceKind.vae, Arch.minimax_h3, "default"),
+    ResourceId(ResourceKind.text_encoder, Arch.ideogram46, "qwen_3vl_8b"),
+    ResourceId(ResourceKind.vae, Arch.ideogram46, "default"),
 }
