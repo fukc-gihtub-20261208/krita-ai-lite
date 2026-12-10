@@ -26,7 +26,7 @@ Non-goals:
 - A running ComfyUI instance, local or on the network, with these custom nodes:
   - [ControlNet Preprocessors](https://github.com/Fannovel16/comfyui_controlnet_aux)
   - [IP-Adapter](https://github.com/cubiq/ComfyUI_IPAdapter_plus)
-  - [ComfyUI-Tooling-Nodes](https://github.com/Acly/comfyui-tooling-nodes)
+  - [ComfyUI-Tooling-Nodes](https://github.com/fukc-gihtub-20261208/comfyui-tooling-nodes)
   - [ComfyUI Inpaint Nodes](https://github.com/Acly/comfyui-inpaint-nodes)
 - Model files for the base models you want to generate with (Flux 2/3, Qwen Image, Z-Image,
   Krea 2, Boogu, Fibo, MOSS, Anima, JoyAI, MiniMax H3, Ideogram, etc.). When you connect, the

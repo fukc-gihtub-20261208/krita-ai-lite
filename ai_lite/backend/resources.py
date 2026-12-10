@@ -31,7 +31,7 @@ required_custom_nodes = [
     CustomNode(
         "External Tooling Nodes",
         "comfyui-tooling-nodes",
-        "https://github.com/Acly/comfyui-tooling-nodes",
+        "https://github.com/fukc-gihtub-20261208/comfyui-tooling-nodes",
         "4d5ee9add6f7775085d868f079a9cdfdcf1382c2",
         ["ETN_LoadImageCache", "ETN_SaveImageCache", "ETN_Translate"],
     ),
