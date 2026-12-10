@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import json
+import struct
 import zlib
 from copy import deepcopy
 from enum import Enum
@@ -182,6 +184,22 @@ class ComfyWorkflow:
             json.dump(self.root, f, indent=4)
         for id, image in self.images.items():
             image.save(filepath.parent / f"{id}.png")
+
+    def strip_base64_payloads(self):
+        # inlined images dwarf the graph (megapixels of base64 text); a log dump keeps
+        # the structure and the dimensions, not the pixels
+        for node in self.root.values():
+            inputs = node.get("inputs", {})
+            for key in ("image", "mask"):
+                value = inputs.get(key)
+                if isinstance(value, str) and len(value) > 256:
+                    try:
+                        raw = base64.b64decode(value[:64])
+                        width, height = struct.unpack(">II", raw[16:24])
+                        hint = f"{width}x{height}"
+                    except Exception:
+                        hint = "unknown size"
+                    inputs[key] = f"<{key}: {hint}, {len(value)} base64 characters>"
 
     @overload
     def add(self, class_type: str, output_count: Literal[1], **inputs) -> Output: ...

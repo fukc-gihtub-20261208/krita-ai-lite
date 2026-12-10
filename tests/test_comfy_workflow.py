@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 
@@ -112,3 +113,19 @@ def test_defaults_legacy_combo(info: ComfyObjectInfo):
     assert inputs["images"] == "img"
     assert inputs["format"] == "PNG"
     assert set(inputs.keys()) == {"images", "format"}
+
+
+def test_strip_base64_payloads():
+    w = ComfyWorkflow()
+    raw = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+        + (2448).to_bytes(4, "big")
+        + (2448).to_bytes(4, "big")
+        + b"\x00" * 24
+    )
+    payload = base64.b64encode(raw).decode() + "padding" * 60
+    w.add("LoadImage", 1, image=payload, mask="B" * 8)
+    w.strip_base64_payloads()
+    node = next(iter(w.root.values()))
+    assert node["inputs"]["image"] == f"<image: 2448x2448, {len(payload)} base64 characters>"
+    assert node["inputs"]["mask"] == "B" * 8
