@@ -373,12 +373,18 @@ class StyleSelectWidget(QWidget):
             self._combo.clear()
             for style in recent:
                 icon = theme.checkpoint_icon(resolve_arch(style, client))
-                self._combo.addItem(icon, f"{style.name} ★", style.filename)
+                if icon is not None:
+                    self._combo.addItem(icon, f"{style.name} ★", style.filename)
+                else:
+                    self._combo.addItem(f"{style.name} ★", style.filename)
             if recent and remaining:
                 self._combo.insertSeparator(len(recent))
             for style in remaining:
                 icon = theme.checkpoint_icon(resolve_arch(style, client))
-                self._combo.addItem(icon, style.name, style.filename)
+                if icon is not None:
+                    self._combo.addItem(icon, style.name, style.filename)
+                else:
+                    self._combo.addItem(style.name, style.filename)
             self._combo.setCurrentText(self._value.name)
 
     def change_style(self):

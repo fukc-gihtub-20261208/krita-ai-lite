@@ -59,31 +59,11 @@ def checkpoint_icon(arch: Arch, format: FileFormat | None = None, client: Client
             return icon("warning")
         if format is FileFormat.diffusion and not client.models.for_arch(arch).has_te_vae:
             return icon("warning")
-    if arch.is_flux2:
-        return icon("sd-version-flux-2")
-    elif arch.is_qwen_like or arch is Arch.qwen2:
-        return icon("sd-version-qwen")
-    elif arch is Arch.joyai or arch is Arch.minimax_h3 or arch is Arch.ideogram46:
-        # families without dedicated artwork get the neutral badge, not the
-        # warning fallback, which is reserved for unresolved/missing models
-        return icon("sd-version-default")
-    elif arch is Arch.zimage:
-        return icon("sd-version-z-image")
-    elif arch is Arch.anima:
-        return icon("sd-version-anima")
-    elif arch is Arch.ernie:
-        return icon("sd-version-ernie")
-    elif arch is Arch.krea2:
-        return icon("sd-version-krea2")
-    elif arch is Arch.boogu:
-        return icon("sd-version-boogu")
-    elif arch is Arch.fibo2:
-        return icon("sd-version-fibo2")
-    elif arch is Arch.moss:
-        return icon("sd-version-moss")
-    else:
+    if arch in {Arch.auto, Arch.all, None}:
+        # the family badges were removed; only unresolved entries keep an icon
         log.warning(f"Unresolved SD version {arch}, cannot fetch icon")
         return icon("warning")
+    return None
 
 
 def logo():
