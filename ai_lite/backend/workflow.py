@@ -180,6 +180,8 @@ def load_checkpoint_with_lora(
                 clip = w.load_clip(te["qwen3vl_8b_joyimage"], type="joyimage")
             case Arch.minimax_h3:
                 clip = w.load_clip(te["qwen3vl_32b_minimax"], type="minimax")
+            case Arch.ideogram46:
+                clip = w.load_clip(te["qwen_3vl_8b"], type="ideogram4")
             case _:
                 raise RuntimeError(f"No text encoder for model architecture {arch.name}")
 

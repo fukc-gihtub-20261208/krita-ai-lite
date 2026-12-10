@@ -442,6 +442,20 @@ class ComfyWorkflow:
                 width=extent.width,
                 height=extent.height,
             )
+        elif scheduler == "ideogram46":
+            # the Ideogram 4.6 schedule profile fixed by the official templates:
+            # mu 1.25, std 2.25, resolution shift 0.25, sized for 12 reference steps
+            extent = extent or Extent(1024, 1024)
+            return self.add(
+                "Ideogram4Scheduler",
+                output_count=1,
+                steps=steps,
+                width=extent.width,
+                height=extent.height,
+                mu=1.25,
+                std=2.25,
+                alpha=0.25,
+            )
         elif scheduler == "qwen21_turbo":
             # Distillation schedule fixed by the official Qwen Image 2.1 Turbo template.
             # The sigma list defines the 8 steps; the steps argument is ignored.
@@ -600,7 +614,13 @@ class ComfyWorkflow:
         w, h = extent.width, extent.height
         if arch.is_qwen_like or arch is Arch.zimage or arch is Arch.joyai:
             return self.add("EmptySD3LatentImage", 1, width=w, height=h, batch_size=batch_size)
-        if arch.is_flux2 or arch is Arch.ernie or arch is Arch.moss or arch is Arch.fibo2:
+        if (
+            arch.is_flux2
+            or arch is Arch.ernie
+            or arch is Arch.moss
+            or arch is Arch.fibo2
+            or arch is Arch.ideogram46
+        ):
             return self.add("EmptyFlux2LatentImage", 1, width=w, height=h, batch_size=batch_size)
         else:
             return self.add("EmptyLatentImage", 1, width=w, height=h, batch_size=batch_size)

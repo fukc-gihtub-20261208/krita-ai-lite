@@ -21,6 +21,7 @@ default_checkpoint = {
     Arch.moss: "moss_image_sft_int8_convrot.safetensors",
     Arch.joyai: "joyai_image_edit_int8_convrot.safetensors",
     Arch.minimax_h3: "minimax_h3_image_pruned_int8_convrot.safetensors",
+    Arch.ideogram46: "ideogram_4.6_int8_convrot.safetensors",
     Arch.qwen2: "qwen_image_2.1_turbo_int8_convrot.safetensors",
     Arch.zimage: "z_image_turbo_fp8_e4m3fn.safetensors",
     Arch.anima: "anima-base-v1.0.safetensors",

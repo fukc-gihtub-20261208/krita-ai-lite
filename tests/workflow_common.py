@@ -106,6 +106,10 @@ def default_style(client: Client, arch=Arch.zimage):
         style.sampler = "MiniMax H3 - Euler"
         style.cfg_scale = 1.0
         style.sampler_steps = 6
+    if arch is Arch.ideogram46:
+        style.sampler = "Ideogram 4.6 - Euler"
+        style.cfg_scale = 1.0
+        style.sampler_steps = 12
     return style
 
 

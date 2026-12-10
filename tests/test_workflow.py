@@ -973,6 +973,96 @@ def test_moss_image_edit_reference_cap():
     assert not any(n["class_type"] == "ImageScaleToTotalPixels" for n in small.root.values())
 
 
+def _ideogram_models():
+    models = ClientModels()
+    models.checkpoints = {
+        "Ideogram": CheckpointInfo(
+            "ideogram_4.6_int8_convrot.safetensors", Arch.ideogram46, FileFormat.diffusion
+        )
+    }
+    models.resources[resource_id(ResourceKind.text_encoder, Arch.all, "qwen_3vl_8b")] = (
+        "qwen3vl_8b_int8_convrot.safetensors"
+    )
+    models.resources[resource_id(ResourceKind.vae, Arch.ideogram46, "default")] = (
+        "flux2-vae.safetensors"
+    )
+    return models
+
+
+def _ideogram_style():
+    style = ensure(Style.load(Styles.default_builtin_folder / "ideogram-4.6.json"))
+    style.checkpoints = ["Ideogram"]
+    return style
+
+
+def test_ideogram46_t2i_job():
+    """The style's sampler preset and cfg-free guidance land on the request as declared."""
+    job = workflow.prepare(
+        WorkflowKind.generate,
+        Extent(1024, 1024),
+        ConditioningInput("a fox reading a map"),
+        _ideogram_style(),
+        seed=7,
+        models=_ideogram_models(),
+        files=FileLibrary(FileCollection(), FileCollection()),
+        perf=PerformanceSettings(),
+    )
+    sampling = ensure(job.sampling)
+    assert sampling.sampler == "euler"
+    assert sampling.scheduler == "ideogram46"
+    assert sampling.total_steps == 12
+    assert abs(sampling.cfg_scale - 1.0) < 1e-9
+
+
+def test_ideogram46_t2i_workflow():
+    """The t2i graph: ideogram4 CLIP type, the 4.6 scheduler profile, BasicGuider, flux2 latent."""
+    checkpoint = CheckpointInput("Ideogram", Arch.ideogram46, rescale_cfg=0)
+    w = ComfyWorkflow()
+    model, clip, vae = workflow.load_checkpoint_with_lora(w, checkpoint, _ideogram_models())
+    cond = workflow.Conditioning(workflow.TextPrompt("a fox reading a map", ""), None)
+    prompt, _ = workflow.encode_prompt(w, cond, clip, vae, None)
+    w.sampler_custom_advanced(
+        model,
+        prompt,
+        w.empty_latent_image(Extent(1024, 1024), Arch.ideogram46),
+        Arch.ideogram46,
+        sampler="euler",
+        scheduler="ideogram46",
+        steps=12,
+        cfg=1.0,
+        extent=Extent(1024, 1024),
+    )
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    assert w.root[node_id("UNETLoader")]["inputs"]["unet_name"] == (
+        "ideogram_4.6_int8_convrot.safetensors"
+    )
+    clipl = w.root[node_id("CLIPLoader")]
+    assert clipl["inputs"]["clip_name"] == "qwen3vl_8b_int8_convrot.safetensors"
+    assert clipl["inputs"]["type"] == "ideogram4"
+    assert w.root[node_id("VAELoader")]["inputs"]["vae_name"] == "flux2-vae.safetensors"
+    # cfg-free: the official template samples through BasicGuider, never a CFGGuider
+    assert not any(n["class_type"] == "CFGGuider" for n in w.root.values())
+    basic = w.root[node_id("BasicGuider")]
+    assert basic["inputs"]["model"] == [node_id("UNETLoader"), 0]
+    sched = w.root[node_id("Ideogram4Scheduler")]
+    assert sched["inputs"]["steps"] == 12
+    assert sched["inputs"]["width"] == 1024
+    assert sched["inputs"]["height"] == 1024
+    assert abs(sched["inputs"]["mu"] - 1.25) < 1e-9
+    assert abs(sched["inputs"]["std"] - 2.25) < 1e-9
+    assert abs(sched["inputs"]["alpha"] - 0.25) < 1e-9
+    latent = w.root[node_id("EmptyFlux2LatentImage")]
+    assert latent["inputs"]["width"] == 1024
+    assert latent["inputs"]["height"] == 1024
+    sampling = w.root[node_id("SamplerCustomAdvanced")]
+    assert sampling["inputs"]["sigmas"] == [node_id("Ideogram4Scheduler"), 0]
+    assert sampling["inputs"]["latent_image"] == [node_id("EmptyFlux2LatentImage"), 0]
+    assert not any(n["class_type"] == "LoraLoader" for n in w.root.values())
+
+
 def test_qwen21_turbo_sampling():
     w = ComfyWorkflow()
     model = w.load_diffusion_model("qwen_image_2.1_turbo_int8_convrot.safetensors")
