@@ -321,7 +321,6 @@
     "Info to Clipboard": "Информация в буфер обмена",
     "Open settings": "Открыть настройки",
     "Diffusion Architecture": "Архитектура Diffusion",
-    "Built-in styles cannot be modified.": "Встроенные стили не могут быть изменены.",
     "The base model ecosystem which the selected checkpoint belongs to.": "Базовая экосистема моделей, к которой принадлежит выбранный контрольный пункт.",
     "Required model not found, searching for": "Необходимая модель не найдена, выполняется поиск",
     "supported": "поддерживается",
@@ -407,6 +406,9 @@
     "Text prompt regions have not been set up.": null,
     "From Regions": null,
     "Generate segmentation control layer from current regions": null,
-    "Check the {file} file for details on the detected server resources.": null
+    "Check the {file} file for details on the detected server resources.": null,
+    "overlay_path": null,
+    "Built-in style - edits are saved in your user folder.": null,
+    "Reset to built-in defaults": null
   }
 }

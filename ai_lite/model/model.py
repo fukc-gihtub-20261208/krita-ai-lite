@@ -188,6 +188,10 @@ class DocumentModel(QObject, ObservableProperties):
             return
         if client := self._connection.client_if_connected:
             styles = filter_supported_styles(Styles.list().filtered(), client)
+            if self.style not in styles:
+                # a reload replaced the Style objects; keep following the selection by filename
+                if fresh := next((s for s in styles if s.filename == self.style.filename), None):
+                    self.style = fresh
             if self.style not in styles and len(styles) > 0:
                 self.style = styles[0]
             if self.upscale.upscaler == "":

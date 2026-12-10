@@ -31,7 +31,6 @@
     "Batches": "Lotes",
     "Blur": "Desenfoque",
     "Border": "Borde",
-    "Built-in styles cannot be modified.": "Los estilos incorporados no pueden modificarse.",
     "CPU": "CPU",
     "Cancel": "Cancelar",
     "Cannot save recorded frames, document must be saved first!": "No se pueden guardar los fotogramas grabados, ¡primero debe guardarse el documento!",
@@ -407,6 +406,9 @@
     "Text prompt regions have not been set up.": null,
     "From Regions": null,
     "Generate segmentation control layer from current regions": null,
-    "Check the {file} file for details on the detected server resources.": null
+    "Check the {file} file for details on the detected server resources.": null,
+    "overlay_path": null,
+    "Built-in style - edits are saved in your user folder.": null,
+    "Reset to built-in defaults": null
   }
 }

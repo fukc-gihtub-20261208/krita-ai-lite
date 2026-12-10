@@ -31,7 +31,6 @@
     "Batches": "Lotti",
     "Blur": "Sfocatura",
     "Border": "Bordo",
-    "Built-in styles cannot be modified.": "I modelli incorporati non possono essere modificati.",
     "CPU": "CPU",
     "Cancel": "Cancella",
     "Cannot save recorded frames, document must be saved first!": "Impossibile salvare i fotogrammi registrati, è necessario salvare prima il documento!",
@@ -407,6 +406,9 @@
     "From Regions": "Dalle regioni",
     "Generate segmentation control layer from current regions": "Genera un livello di controllo della segmentazione dalle regioni correnti",
     "Workflow contains duplicate parameter names: {names}. Each parameter name must be unique.": null,
-    "Check the {file} file for details on the detected server resources.": null
+    "Check the {file} file for details on the detected server resources.": null,
+    "overlay_path": null,
+    "Built-in style - edits are saved in your user folder.": null,
+    "Reset to built-in defaults": null
   }
 }

@@ -112,6 +112,87 @@ def test_style_folders(tmp_path_factory):
     assert only_user[0].name == "User Style"
 
 
+def test_builtin_style_overlay(tmp_path_factory):
+    builtin_dir = tmp_path_factory.mktemp("builtin")
+    user_dir = tmp_path_factory.mktemp("user")
+
+    builtin_path = builtin_dir / "test_style.json"
+    builtin = Style(builtin_path)
+    builtin.name = "Built-in Style"
+    builtin.sampler_steps = 20
+    builtin.save()
+    pristine = builtin_path.read_bytes()
+
+    styles = Styles(builtin_dir, user_dir)
+    style = styles.find("test_style.json")
+    assert style is not None and style.filepath == builtin_path
+    style.sampler_steps = 42
+    style.save()
+
+    assert builtin_path.read_bytes() == pristine  # the shipped file stays untouched
+    overlay = user_dir / "built-in" / "test_style.json"
+    assert overlay.exists()
+
+    # a partial overlay wins per key; untouched keys keep the shipped values
+    overlay.write_text(json.dumps({"sampler_steps": 42}))
+    reloaded = Styles(builtin_dir, user_dir)
+    style = reloaded.find("test_style.json")
+    assert style is not None
+    assert style.sampler_steps == 42
+    assert style.name == "Built-in Style"
+
+
+def test_builtin_style_reset(tmp_path_factory):
+    builtin_dir = tmp_path_factory.mktemp("builtin")
+    user_dir = tmp_path_factory.mktemp("user")
+
+    builtin_path = builtin_dir / "test_style.json"
+    builtin = Style(builtin_path)
+    builtin.name = "Built-in Style"
+    builtin.sampler_steps = 20
+    builtin.save()
+
+    overlay = user_dir / "built-in" / "test_style.json"
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text(json.dumps({"sampler_steps": 42}))
+
+    styles = Styles(builtin_dir, user_dir)
+    style = styles.find("test_style.json")
+    assert style is not None and style.sampler_steps == 42
+
+    styles.reset(style)
+    assert not overlay.exists()
+
+    reloaded = Styles(builtin_dir, user_dir)
+    style = reloaded.find("test_style.json")
+    assert style is not None
+    assert style.sampler_steps == 20
+    assert style.name == "Built-in Style"
+
+
+def test_delete_shadowed_builtin_and_orphan_overlay(tmp_path_factory):
+    builtin_dir = tmp_path_factory.mktemp("builtin")
+    user_dir = tmp_path_factory.mktemp("user")
+
+    builtin_path = builtin_dir / "test_style.json"
+    Style(builtin_path).save()
+    overlay = user_dir / "built-in" / "test_style.json"
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text("{}")
+    orphan = user_dir / "built-in" / "orphan.json"
+    orphan.write_text("{}")
+
+    styles = Styles(builtin_dir, user_dir)
+    assert len(styles) == 1  # an overlay without a built-in style is not its own style
+    style = styles.find("test_style.json")
+    assert style is not None
+
+    styles.delete(style)
+    assert not builtin_path.exists()
+    assert not overlay.exists()
+    assert len(styles) == 0
+
+
 def test_bad_style_file(tmp_path_factory):
     builtin_dir = tmp_path_factory.mktemp("builtin")
     user_dir = tmp_path_factory.mktemp("user")

@@ -363,6 +363,9 @@ class StyleSelectWidget(QWidget):
             return
         client = root.connection.client_if_connected
         filtered = filter_supported_styles(Styles.list().filtered(), client)
+        # a reload replaced the Style objects; keep following the selection by filename
+        if fresh := next((s for s in filtered if s.filename == self._value.filename), None):
+            self._value = fresh
         recent, remaining = sort_recent_styles(
             filtered, settings.recent_styles, settings.recent_styles_count
         )

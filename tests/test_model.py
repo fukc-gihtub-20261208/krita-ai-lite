@@ -24,7 +24,7 @@ from ai_lite.model.custom_workflow import WorkflowCollection
 from ai_lite.model.jobs import Job, JobKind, JobParams, JobRegion, JobState
 from ai_lite.model.model import DocumentModel, ErrorKind, ProgressKind, no_error
 from ai_lite.settings import ApplyBehavior, ApplyRegionBehavior
-from ai_lite.style import Style
+from ai_lite.style import Style, Styles
 
 from .conftest import qtapp
 from .mock.client import MockClient
@@ -746,3 +746,31 @@ async def test_edit_mode_requires_edit_adapter(workflows_dir: Path):
         assert model.can_edit
         assert model.can_toggle_edit
         assert model.is_editing
+
+
+@qtapp
+async def test_style_follows_reload_by_filename(workflows_dir: Path):
+    """A reload replaces the Style objects; the current style must be re-found by filename."""
+    krita_doc = Krita.instance().openDocument("test")
+
+    async with _model_env(krita_doc, workflows_dir) as (model, _client):
+        styles = Styles.list()
+        first = styles.create("remap-regression.json", checkpoint="test-model.safetensors")
+        first.name = "Alpha"
+        first.save()
+        second = styles.create("remap-regression.json", checkpoint="test-model.safetensors")
+        second.name = "Beta"
+        second.save()
+        model.style = second
+        await asyncio.sleep(0)  # let the message listener task start
+
+        try:
+            styles.reload()
+            assert model.style is not second  # the detached object was replaced
+            assert model.style.filename == second.filename
+            assert model.style in list(styles)
+        finally:
+            for filename in (first.filename, second.filename):
+                style = styles.find(filename)
+                if style is not None:
+                    styles.delete(style)

@@ -36,7 +36,7 @@
     "Batches": null,
     "Blur": null,
     "Border": null,
-    "Built-in styles cannot be modified.": null,
+    "Built-in style - edits are saved in your user folder.": null,
     "CPU": null,
     "Cancel": null,
     "Cannot save recorded frames, document must be saved first!": null,
@@ -284,6 +284,7 @@
     "Required model not found, searching for": null,
     "Reset all parameters in this group": null,
     "Reset all parameters to their default values": null,
+    "Reset to built-in defaults": null,
     "Resolution": null,
     "Resolution Multiplier": null,
     "Restore Defaults": null,
@@ -406,6 +407,7 @@
     "loras": null,
     "missing": null,
     "models found": null,
+    "overlay_path": null,
     "supported": null,
     "{count} jobs queued.": null
   }

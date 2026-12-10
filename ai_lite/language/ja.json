@@ -321,7 +321,6 @@
     "Info to Clipboard": "情報をクリップボードへ",
     "Open settings": "設定を開く",
     "Diffusion Architecture": "ディフュージョン構成",
-    "Built-in styles cannot be modified.": "組み込みスタイルは変更できません。",
     "The base model ecosystem which the selected checkpoint belongs to.": "このモデルが属するエコシステムを選択して下さい。",
     "Required model not found, searching for": "必要なモデルが見つかりません。検索先:",
     "supported": "サポート",
@@ -407,6 +406,9 @@
     "Text prompt regions have not been set up.": null,
     "From Regions": null,
     "Generate segmentation control layer from current regions": null,
-    "Check the {file} file for details on the detected server resources.": null
+    "Check the {file} file for details on the detected server resources.": null,
+    "overlay_path": null,
+    "Built-in style - edits are saved in your user folder.": null,
+    "Reset to built-in defaults": null
   }
 }

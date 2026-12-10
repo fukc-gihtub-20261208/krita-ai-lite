@@ -110,6 +110,7 @@ class StyleSettings:
 
 class Style(QObject):
     filepath: Path
+    overlay_path: Path | None
     version: int = StyleSettings.version.default
     name: str = StyleSettings.name.default
     architecture: Arch = StyleSettings.architecture.default
@@ -135,6 +136,7 @@ class Style(QObject):
     def __init__(self, filepath: Path):
         super().__init__()
         super().__setattr__("filepath", filepath)
+        super().__setattr__("overlay_path", None)
         super().__setattr__("loras", [])
 
     def __setattr__(self, name: str, value: Any):
@@ -144,11 +146,17 @@ class Style(QObject):
             self.changed.emit(name, value)
 
     @staticmethod
-    def load(filepath: Path):
+    def load(filepath: Path, overlay: Path | None = None):
         numtype = (int, float)
         try:
             cfg = json.loads(filepath.read_text())
+            if overlay is not None and overlay.exists():
+                try:
+                    cfg.update(json.loads(overlay.read_text()))
+                except json.JSONDecodeError as e:
+                    log.warning(f"Style overlay {overlay} is invalid: {e}")
             style = Style(filepath)
+            style.overlay_path = overlay
             for name, setting in StyleSettings.__dict__.items():
                 if isinstance(setting, Setting):
                     value = cfg.get(name, setting.default)
@@ -188,7 +196,10 @@ class Style(QObject):
             if isinstance(setting, Setting)
         }
         cfg["version"] = StyleSettings.version.default
-        self.filepath.write_text(json.dumps(cfg, indent=4, default=encode_json))
+        # built-in styles keep their shipped file; edits land in the overlay
+        target = self.overlay_path or self.filepath
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(cfg, indent=4, default=encode_json))
 
     @property
     def filename(self):
@@ -244,6 +255,7 @@ class Styles(QObject):
 
     builtin_folder: Path
     user_folder: Path
+    overlay_folder: Path
 
     changed = pyqtSignal()
     name_changed = pyqtSignal()
@@ -260,6 +272,8 @@ class Styles(QObject):
         super().__init__()
         self.builtin_folder = builtin_folder
         self.user_folder = user_folder
+        # edits of built-in styles land here, mirroring the shipped file names
+        self.overlay_folder = user_folder / "built-in"
         self.user_folder.mkdir(exist_ok=True)
         self.reload()
         settings.changed.connect(self._handle_settings_change)
@@ -288,14 +302,26 @@ class Styles(QObject):
     def delete(self, style: Style):
         self._list.remove(style)
         style.filepath.unlink()
+        if style.overlay_path is not None:
+            style.overlay_path.unlink(missing_ok=True)
         self.changed.emit()
 
-    def find_style_files(self):
-        for folder in (self.builtin_folder, self.user_folder):
-            yield from folder.rglob("*.json")
+    def reset(self, style: Style):
+        if style.overlay_path is None:
+            return
+        if style.overlay_path.exists():
+            style.overlay_path.unlink()
+        self.reload()
 
     def reload(self):
-        styles = (Style.load(f) for f in self.find_style_files())
+        overlays = self.overlay_folder
+        styles = [Style.load(f, overlays / f.name) for f in self.builtin_folder.rglob("*.json")]
+        for f in self.user_folder.rglob("*.json"):
+            if f.is_relative_to(overlays):
+                if not (self.builtin_folder / f.name).exists():
+                    log.info(f"Style overlay {f} has no built-in style to apply it to")
+                continue
+            styles.append(Style.load(f))
         self._list = [s for s in styles if s is not None]
         self._list.sort(key=lambda s: s.name)
         if len(self._list) == 0:

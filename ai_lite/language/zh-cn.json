@@ -321,7 +321,6 @@
     "Info to Clipboard": "信息复制到剪贴板",
     "Open settings": "打开设置",
     "Diffusion Architecture": "扩散架构",
-    "Built-in styles cannot be modified.": "内置样式无法修改。",
     "The base model ecosystem which the selected checkpoint belongs to.": "所选 checkpoint 所属的基础模型生态系统。",
     "Required model not found, searching for": "未找到所需模型，正在搜索",
     "supported": "支持",
@@ -407,6 +406,9 @@
     "Text prompt regions have not been set up.": null,
     "From Regions": null,
     "Generate segmentation control layer from current regions": null,
-    "Check the {file} file for details on the detected server resources.": null
+    "Check the {file} file for details on the detected server resources.": null,
+    "overlay_path": null,
+    "Built-in style - edits are saved in your user folder.": null,
+    "Reset to built-in defaults": null
   }
 }
