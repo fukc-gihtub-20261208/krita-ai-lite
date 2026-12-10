@@ -186,7 +186,6 @@ class ComfyClient(Client):
         self._features = ClientFeatures(
             translation=True,
             languages=await _list_languages(self),
-            gguf="UnetLoaderGGUF" in nodes,
             moss_edit="TextEncodeMOSSImageEdit" in nodes,
         )
 
@@ -198,7 +197,6 @@ class ComfyClient(Client):
         # MOSS and other plain-CLIPLoader models have no DualCLIPLoader to scan
         clip_models = nodes.options("CLIPLoader", "clip_name")
         clip_models += nodes.options("DualCLIPLoader", "clip_name1")
-        clip_models += nodes.options("DualCLIPLoaderGGUF", "clip_name1")
         available_resources.update(_find_text_encoder_models(clip_models))
 
         vae_models = nodes.options("VAELoader", "vae_name")
@@ -238,9 +236,6 @@ class ComfyClient(Client):
             yield status
             checkpoints.update(result)
         async for status, result in self.try_inspect("diffusion_models"):
-            yield status
-            diffusion_models.update(result)
-        async for status, result in self.try_inspect("unet_gguf"):
             yield status
             diffusion_models.update(result)
         self._refresh_models(nodes, checkpoints, diffusion_models)
@@ -458,8 +453,6 @@ class ComfyClient(Client):
             )
 
     async def try_inspect(self, folder_name: str):
-        if "gguf" in folder_name and not self.features.gguf:
-            return
         try:
             log.info(f"Inspecting models at {self.url}/api/etn/model_info/{folder_name}")
             start, timeout = time(), 600
@@ -522,9 +515,6 @@ class ComfyClient(Client):
 
         models.vae = nodes.options("VAELoader", "vae_name")
         models.loras = nodes.options("LoraLoader", "lora_name")
-
-        if "UnetLoaderGGUF" not in nodes:
-            log.info("GGUF support: node is not installed.")
 
     async def _transfer_result_image(self, id: str):
         try:

@@ -325,7 +325,6 @@ class ClientFeatures:
     languages: list[TranslationPackage] = field(default_factory=list)
     max_upload_size: int = 0
     max_control_layers: int = 1000
-    gguf: bool = False
     moss_edit: bool = False
 
 
