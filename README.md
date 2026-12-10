@@ -35,14 +35,17 @@ Non-goals:
 
 ## Installation
 
-Copy the `ai_lite` folder (with its `websockets` submodule checked out) into Krita's Python
-plugins directory, then enable the plugin. Run `python install.py` in a checkout of this repository
-to do that automatically (it creates a symlink in Krita's `pykrita` folder).
+Build the plugin archive from a checkout, then import it into Krita:
 
 ```sh
 git clone --recursive <this repository>
-cd <this repository> && python install.py
+cd <this repository>
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python scripts/package.py    # writes krita_ai_lite-<version>.zip
 ```
+
+Then in Krita: **Tools → Scripts → Import Python Plugin from File...** — select the zip, then
+restart Krita.
 
 ## Configuration
 
