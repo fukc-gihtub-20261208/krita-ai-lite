@@ -1299,6 +1299,20 @@ def test_generate_qwen21_turbo(qtapp, client):
     assert result.extent == extent
 
 
+def test_generate_ideogram(qtapp, client):
+    extent = Extent(1024, 1024)
+    prompt = ConditioningInput("a fox reading a map, poster style with bold typography")
+    job = create(
+        WorkflowKind.generate,
+        client,
+        canvas=extent,
+        cond=prompt,
+        style=default_style(client, Arch.ideogram46),
+    )
+    result = run_and_save(qtapp, client, job, "test_generate_ideogram")
+    assert result.extent == extent
+
+
 def test_generate_flux2_dev(qtapp, client):
     extent = Extent(1024, 1024)
     prompt = ConditioningInput("ship")
