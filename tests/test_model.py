@@ -15,7 +15,7 @@ from PyQt6.QtCore import QByteArray, Qt
 
 from ai_lite.backend.api import WorkflowInput, WorkflowKind
 from ai_lite.backend.client import CheckpointInfo, ClientEvent, ClientMessage
-from ai_lite.backend.resources import Arch, ControlMode
+from ai_lite.backend.resources import Arch, ControlMode, ResourceKind, resource_id
 from ai_lite.document import KritaDocument
 from ai_lite.image import BlendMode, Bounds, Extent, Image, ImageCollection
 from ai_lite.layer import Layer, LayerType
@@ -720,3 +720,29 @@ async def test_apply_region_group(workflows_dir: Path):
         assert isinstance(r2_right, tuple) and r2_right[3] == 0, (
             "result2: right side must be transparent"
         )
+
+
+@qtapp
+async def test_edit_mode_requires_edit_adapter(workflows_dir: Path):
+    """Edit mode is only offered when the adapter LoRA required by the model is present."""
+    krita_doc = Krita.instance().openDocument("test")
+
+    async with _model_env(krita_doc, workflows_dir) as (model, client):
+        await asyncio.sleep(0)  # let the message listener task start
+
+        client.models.checkpoints["test_moss.safetensors"] = CheckpointInfo(
+            "test_moss.safetensors", Arch.moss
+        )
+        model.style = _make_style("test_moss.safetensors")
+        assert model.arch is Arch.moss
+
+        assert not model.can_edit  # edit adapter not installed
+        model.edit_mode = True
+        assert not model.is_editing
+
+        client.models.resources[resource_id(ResourceKind.lora, Arch.moss, "edit")] = (
+            "test_moss_edit.safetensors"
+        )
+        assert model.can_edit
+        assert model.can_toggle_edit
+        assert model.is_editing

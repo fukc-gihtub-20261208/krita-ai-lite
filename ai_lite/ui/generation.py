@@ -625,6 +625,8 @@ class CustomInpaintWidget(QWidget):
         layout.addWidget(self.context_combo, 1)
         self.setLayout(layout)
 
+        root.connection.models_changed.connect(self.update_widgets_enabled)
+
     @property
     def model(self):
         return self._model
@@ -652,6 +654,7 @@ class CustomInpaintWidget(QWidget):
         self.fill_mode_combo.setEnabled(is_one(self.model.strength) and not self.model.is_editing)
         self.use_inpaint_button.setEnabled(arch.has_controlnet_inpaint)
         self.edit_mode_switch.setEnabled(self.model.can_toggle_edit)
+        self.edit_mode_switch.setVisible(self.model.can_edit)
 
     def update_context_layers(self):
         current = self.context_combo.currentData()
@@ -863,6 +866,7 @@ class GenerationWidget(QWidget):
         action.setIcon(theme.icon(icon))
         action.setIconVisibleInMenu(True)
         action.triggered.connect(lambda: self.change_inpaint_mode(mode, is_edit))
+        action.setProperty("is_edit_action", is_edit is True)
         return action
 
     def _create_generate_menu(self):
@@ -943,7 +947,6 @@ class GenerationWidget(QWidget):
                 menu = self.generate_region_menu
             elif self.model.document.selection_bounds:
                 menu = self.inpaint_menu
-                menu.actions()[-2].setEnabled(self.model.can_edit)
             else:
                 menu = self.generate_menu
         else:
@@ -951,10 +954,12 @@ class GenerationWidget(QWidget):
                 menu = self.refine_region_menu
             elif self.model.document.selection_bounds:
                 menu = self.refine_selection_menu
-                menu.actions()[1].setEnabled(self.model.can_edit)
             else:
                 menu = self.refine_menu
-                menu.actions()[1].setEnabled(self.model.can_edit)
+
+        for action in menu.actions():
+            if action.property("is_edit_action"):
+                action.setVisible(self.model.can_edit)
 
         menu.setFixedWidth(width)
         menu.exec(self.generate_button.mapToGlobal(pos))

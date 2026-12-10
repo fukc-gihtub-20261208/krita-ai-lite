@@ -922,6 +922,7 @@ class DocumentModel(QObject, ObservableProperties):
                 ctrl = ControlLayer(self, ControlMode.reference, uid, 0)
                 control.append(ctrl.to_api())
 
+        cond.is_editing = self.is_editing
         cond.edit_reference = self.is_editing
         layers = extract_layers(cond)
         add_refs(cond.control, layers)
@@ -1044,6 +1045,8 @@ class DocumentModel(QObject, ObservableProperties):
             if style := Styles.list().find(style_id):
                 if is_style_supported(style, self._connection.client_if_connected):
                     return style
+        if style_arch.supports_same_model_edit and self._edit_adapter_available():
+            return self.style  # edit with the same model, same style settings
         return None
 
     @property
