@@ -41,7 +41,6 @@ tests, packaging) is declared in `pyproject.toml`, `requirements.txt` and `requi
 | `.github/` | GitHub Actions workflows | `.github/workflows/test.yml` |
 | `install.py` | Development install: symlinks `ai_lite/` and `ai_lite.desktop` into Krita's `pykrita` dir | Standalone script |
 | `ai_lite.desktop` | Krita plugin descriptor | names `ai_lite` as its library |
-| `architecture-doc-guide.md` | The writing guide for this document | Untracked working file |
 | `pyproject.toml`, `requirements.txt`, `requirements.lock` | Dev-tool configuration and pinned dev dependencies | The plugin itself declares no runtime dependencies |
 | `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `LICENSE` | Prose documentation and license | See Discrepancies Between Prose and Code for conflicts with code |
 | `.gitmodules`, `.gitignore`, `.gitattributes` | VCS configuration | `.gitmodules` names the submodules `ai_diffusion/websockets` and `ai_diffusion/debugpy` with paths under `ai_lite/`; gitignored working artifacts include `.appdata/`, `.venv/`, `scripts/.package/`, `tests/results/` and generated test images under `tests/images/` |
@@ -62,7 +61,8 @@ Root ── ai_lite/model/connection.py (Connection) ── ai_lite/backend/comf
 ai_lite/backend/comfy_client.py ─── compiles ai_lite/backend/api.py (WorkflowInput) via ai_lite/backend/workflow.py on ai_lite/backend/comfy_workflow.py
 ai_lite/document.py ─ ai_lite/layer.py ─ ai_lite/image.py ─pixels and layers─ ai_lite/model/model.py (DocumentModel per document)
 ai_lite/persistence.py ─.kra annotations─ imported by ai_lite/model/root.py, imports ai_lite/model/
-ai_lite/ui/ ─binds state via─ ai_lite/model/properties.py ─types and helpers─ ai_lite/backend/
+ai_lite/ui/ ─binds state via─ ai_lite/model/properties.py
+ai_lite/model/ ─imports─ ai_lite/backend/
 ```
 
 Prose walkthrough of the diagram, box by box: `ai_lite/extension.py` wires Krita to
@@ -87,13 +87,18 @@ request and inpaint types from `ai_lite/backend/api.py`). `ai_lite/model/` impor
 `ai_lite/persistence.py`, and `ai_lite/ui/theme.py` for checkpoint icons (the one model-layer
 import of a UI module, from `ai_lite/model/root.py` and `ai_lite/model/custom_workflow.py`).
 `ai_lite/backend/` imports the leaf helpers `ai_lite/image.py`, `ai_lite/settings.py`,
-`ai_lite/files.py`, `ai_lite/style.py`, `ai_lite/text.py`, `ai_lite/platform_tools.py`,
-`ai_lite/util.py`, `ai_lite/localization.py` and the vendored `ai_lite/websockets/`.
+`ai_lite/files.py`, `ai_lite/style.py`, `ai_lite/platform_tools.py`, `ai_lite/util.py`,
+`ai_lite/localization.py`, the vendored `ai_lite/websockets/`, and `ai_lite/text.py`, which
+is not a leaf (below).
 `ai_lite/persistence.py` sits above `ai_lite/model/` (it imports model classes) and is imported
-only by `ai_lite/model/root.py`. Two imports run back up the stack: `ControlMode.text` in
+only by `ai_lite/model/root.py`. Three imports run back up the stack: `ControlMode.text` in
 `ai_lite/backend/resources.py` imports `ai_lite/model/control.py` inside the property body to
-look up display labels, and `ai_lite/text.py` imports `ai_lite/model/jobs.py` for the job
-metadata its writers consume; see Discrepancies Between Prose and Code for the first one.
+look up display labels (see Discrepancies Between Prose and Code); `ai_lite/text.py` imports
+`ai_lite/model/jobs.py` at module level — not type-only — for the job metadata its writers
+consume, closing no cycle because `ai_lite/model/jobs.py` imports only leaf modules plus
+`ai_lite/model/control.py` under `TYPE_CHECKING`, which leaves the backend reaching the model
+layer through `ai_lite/text.py`, beyond the `ControlMode.text` exception; and the model layer
+imports `ai_lite/ui/theme.py` from `ai_lite/model/root.py` and `ai_lite/model/custom_workflow.py`.
 
 ## 4. Entry Points and Lifecycle
 
@@ -116,7 +121,7 @@ metadata its writers consume; see Discrepancies Between Prose and Code for the f
 
 Startup inside Krita, in call order:
 
-1. `ai_lite/__init__.py` verifies the vendored `ai_lite.websockets.src` package is present (hard `ImportError` if not) and, under a real Krita, rejects hosts whose major version is not 6 before importing `ai_lite/extension.py`. Module-level side effects in imported modules create singletons at import time: `ai_lite/util.py` resolves `user_data_dir` and `log_dir` and opens the `client.log` logger, `ai_lite/eventloop.py` creates the asyncio loop and its `QTimer`, `ai_lite/settings.py` instantiates `Settings` as `settings`, `ai_lite/model/root.py` instantiates `Root` as `root`.
+1. `ai_lite/__init__.py` verifies the vendored `ai_lite.websockets.src` package is present (hard `ImportError` if not) and, under a real Krita, rejects hosts whose major version is not 6 before importing `ai_lite/extension.py`. Module-level side effects in imported modules create singletons at import time: `ai_lite/util.py` resolves `user_data_dir` and `log_dir` and opens the rotating client log file, `ai_lite/eventloop.py` creates the asyncio loop and its `QTimer`, `ai_lite/settings.py` instantiates `Settings` as `settings`, `ai_lite/model/root.py` instantiates `Root` as `root`.
 2. `AIToolsExtension.__init__`: optionally puts the vendored `ai_lite/debugpy/` on `sys.path` and starts its in-process debug adapter listening on `127.0.0.1:5678`; warns when the plugin directory is neither a `pykrita` directory nor a git checkout; then, in order, `eventloop.setup()`, `settings.load()`, `root.init()`, construction of `SettingsDialog`, and subscription to Krita's `applicationClosing` notifier.
 3. `AIToolsExtension.setup()`: schedules `root.autostart()` on the event loop; it does not block Krita.
 4. `Root.autostart()` (`ai_lite/model/root.py`) probes servers: while `server_url` still holds its default value it tries the default URL and `127.0.0.1:8000` (the ComfyUI Desktop port) once each; otherwise it retries the configured URL up to 5 times, sleeping five seconds times the retry number plus one between attempts, and stops early when the connection error is not a network error. A discovered non-default URL is written back into settings. When the default URL is unconfigured and nothing answered, the connection state is reset to `disconnected` with an empty error.
@@ -140,7 +145,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: A missing submodule or a wrong Krita major version raises `ImportError` at plugin import; a missing debugpy submodule is ignored (`ImportError` swallowed).
 - **Concurrency / resource notes**: Everything here runs on Krita's GUI thread.
 - **Configuration**: None directly.
-- **Tests**: No test constructs the extension; `scripts/design.py` with `--exit` builds the UI widgets through `ai_lite/ui/` directly.
+- **Tests**: No test in `tests/` constructs the extension; `scripts/design.py` with `--exit` builds the UI widgets through `ai_lite/ui/` directly.
 - **Caveats**: The created action ids (`ai_lite_*`) do not match the entries in `ai_lite/ai_diffusion.action` (`ai_diffusion_*`); see Dead or Unwired Code and Discrepancies Between Prose and Code.
 
 ### Event loop bridge
@@ -155,7 +160,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: `stop()` swallows exceptions from timer and loop teardown.
 - **Concurrency / resource notes**: All plugin async work runs on this one loop on the GUI thread; the only other thread is the history-image encoding executor in `ai_lite/persistence.py` (see Concurrency and Execution Model).
 - **Configuration**: None.
-- **Tests**: `tests/conftest.py` calls `eventloop.setup()` at collection and exposes `qtapp` for driving coroutines through the Qt loop; every async test depends on it.
+- **Tests**: `tests/` — `tests/conftest.py` calls `eventloop.setup()` at collection and exposes `qtapp` for driving coroutines through the Qt loop; every async test depends on it.
 - **Caveats**: Nothing times out a task; a task waiting on a future that never resolves stays pending across ticks until cancelled or the process exits.
 
 ### Root orchestration and connection
@@ -170,14 +175,14 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: Connect failures are classified into `error_kind` `network` / `missing_resources` / `unknown`; only `network` drives autostart retries; `MissingResources` becomes a connection warning; relay handling errors surface as `error` without crashing the task.
 - **Concurrency / resource notes**: One connection for the whole app; the relay task lives until disconnect or reconnect; `Connection.__del__` cancels it.
 - **Configuration**: `server_url`, `server_authorization`, `check_server_resources`, `performance_preset` (see Configuration).
-- **Tests**: `tests/test_connection.py` (state machine against the mock client), `tests/test_model.py` (model creation through `root`).
+- **Tests**: `tests/` — `tests/test_connection.py` (state machine against the mock client), `tests/test_model.py` (model creation through `root`).
 - **Caveats**: `DocumentModel`s are kept until documents are detected closed; the file index in `Root._update_files` reflects only the connected server and returns early without a client.
 
 ### Krita document and layer bindings
 
 - **Location**: `ai_lite/document.py`, `ai_lite/layer.py`, `ai_lite/pose.py`
 - **Responsibility**: Wrap `krita.Document` and `krita.Node` in pythonic, signal-emitting objects for pixel access, layer-tree tracking, selections and pose editing; provide a no-op `Document` for the "no document" case and for tests.
-- **Public surface**: `Document`, `KritaDocument`, `SelectionModifiers`, `PoseLayers` (`ai_lite/document.py`); `Layer`, `LayerType`, `LayerManager`, `RestoreActiveLayer` (`ai_lite/layer.py`); `Pose` (`ai_lite/pose.py`).
+- **Public surface**: `Document`, `KritaDocument`, `SelectionModifiers` (`ai_lite/document.py`); `Layer`, `LayerType`, `LayerManager`, `RestoreActiveLayer` (`ai_lite/layer.py`); `Pose` (`ai_lite/pose.py`).
 - **Depends on**: `ai_lite/image.py`, `ai_lite/eventloop.py`, `ai_lite/util.py`, the `krita` module.
 - **Used by**: `ai_lite/model/`, `ai_lite/ui/`, `ai_lite/persistence.py`, `ai_lite/model/root.py`.
 - **Key data structures**: `KritaDocument._instances` — a weak registry of document wrappers keyed by the UUID stored as the `ai_diffusion/document_id` document annotation; `LayerManager._layers` — one wrapper per layer node id.
@@ -185,8 +190,8 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: `check_color_mode` rejects non-RGB/U8 documents with a translatable message before any generation starts; `is_valid` guards every access against closed or half-initialized documents; `KritaDocument.active` detects a copied document by a duplicate `document_id` annotation and gives the copy a new id.
 - **Concurrency / resource notes**: Polling timers run on the GUI thread; `acquire_elements` (`ai_lite/util.py`) transfers SIP ownership of PyKrita object lists to avoid leaks.
 - **Configuration**: None.
-- **Tests**: `tests/test_document.py`, `tests/test_layer.py`, `tests/test_pose.py` against `tests/mock/krita.py`.
-- **Caveats**: Annotation keys stay in the `ai_diffusion` namespace for file compatibility; a layer confirmed in the tree but missing is reported removed only after a second miss, so removal events lag the timer interval.
+- **Tests**: `tests/` — `tests/test_document.py`, `tests/test_layer.py`, `tests/test_pose.py` against `tests/mock/krita.py`.
+- **Caveats**: Annotation keys stay in the `ai_diffusion` namespace; a layer confirmed in the tree but missing is reported removed only after a second miss, so removal events lag the timer interval.
 
 ### Image and geometry types
 
@@ -200,7 +205,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: Encoding failures raise `RuntimeError` with format diagnostics; `from_packed_bytes` raises `ValueError` on size mismatch.
 - **Concurrency / resource notes**: None; all operations are synchronous on the caller's thread.
 - **Configuration**: `debug_image_folder` (see Configuration).
-- **Tests**: `tests/test_image.py` covers byte round-trips, scaling, mask ops, format fallbacks, and `Image.compare` / `Image.to_array`.
+- **Tests**: `tests/` — `tests/test_image.py` covers byte round-trips, scaling, mask ops, format fallbacks, and `Image.compare` / `Image.to_array`.
 - **Caveats**: `Image.compare` and `Image.to_array` import numpy inside their bodies; tests are their only users (see Dead or Unwired Code).
 
 ### Document persistence
@@ -211,11 +216,11 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Depends on**: `ai_lite/model/` (models, jobs, regions, control, custom workflows), `ai_lite/image.py`, `ai_lite/style.py`, `ai_lite/settings.py`, `ai_lite/util.py`.
 - **Used by**: `ai_lite/model/root.py` (`create_model` attaches a `ModelSync`; `RecentlyUsedSync.from_settings` at `init`), `tests/test_persistence.py`.
 - **Key data structures**: `_HistoryResult` (id, annotation slot, image blob offsets, job params, kind, in-use flag); the serialized model state and the per-job image blobs, stored as document annotations whose keys are built in `ai_lite/persistence.py` and prefixed in `ai_lite/document.py`; the `version` constant stored inside the state.
-- **Behavior**: Model state is stored in one document annotation keyed `"ui.json"` (the `KritaDocument.annotate` wrapper prefixes every key), holding every property marked `persist=True` plus the workspace sub-states, serialized with `json.dumps` and a custom encoder; each finished diffusion or animation job's images are stored in per-slot webp annotations by `_save_results`, chained through a previous task so slot writes cannot interleave; loading is best-effort — a corrupt state shows a message box and continues; saves are debounced through `_delayed_save`, one write per change burst; stored history is pruned from the oldest slot once it exceeds `settings.history_storage` megabytes; `memory_used` reports the stored size.
+- **Behavior**: Model state is stored in one document annotation keyed `"ui.json"` (the `KritaDocument.annotate` wrapper prefixes every key), holding every property marked `persist=True` plus the workspace sub-states, serialized with `json.dumps` and a custom encoder; each finished diffusion or animation job's images are stored in per-slot webp annotations by `_save_results`, chained through a previous task so slot writes cannot interleave; loading is best-effort — a corrupt state shows a message box and continues; state saves are debounced through `_save_later`: a change starts the single `_delayed_save` task only when none is running; the task writes once per second while the newest change is less than a second old, so a burst is written repeatedly and the writes stop once a second passes without a change; stored history is pruned from the oldest slot once it exceeds `settings.history_storage` megabytes; `memory_used` reports the stored size.
 - **Error handling**: Load errors are logged and surfaced to the user without aborting model creation; prompt import from image metadata (`import_prompt_from_file`) supports A1111-style and ComfyUI-style metadata and fails silently.
 - **Concurrency / resource notes**: One debounced save task per model; when `settings.multi_threading` is on, image encoding runs in an executor (`loop.run_in_executor`) over `job.results.to_bytes` while the GUI thread can still mutate the queue (see Concurrency and Execution Model).
 - **Configuration**: `history_storage`, `history_format`, `multi_threading` (see Configuration).
-- **Tests**: `tests/test_persistence.py` round-trips state through the mock `krita` annotations; `import_prompt_from_file` has no test.
+- **Tests**: `tests/` — `tests/test_persistence.py` round-trips state through the mock `krita` annotations; `import_prompt_from_file` has no test.
 - **Caveats**: `ModelSync.__del__` runs a final event-loop pass to flush pending image writes; annotation keys stay in the shared `ai_diffusion` namespace.
 
 ### Settings
@@ -230,7 +235,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: Malformed settings files are logged and defaults kept.
 - **Concurrency / resource notes**: The `settings` singleton is created at import; mutation is assumed to come from the GUI thread only.
 - **Configuration**: This is the configuration layer; see Configuration.
-- **Tests**: `tests/test_settings.py` (load/save, enum fallback, built-in style overlays and reset).
+- **Tests**: `tests/` — `tests/test_settings.py` (load/save, enum fallback, built-in style overlays and reset).
 - **Caveats**: `debug_image_folder` is a plain class attribute read from the environment at import, not a `Setting`; `Setting.name` is the UI label, not the settings key.
 
 ### User data, logging and shared helpers
@@ -245,7 +250,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: `PluginError` is the plugin-wide domain error type, raised for example on unknown LoRA references.
 - **Concurrency / resource notes**: The resolved paths and the logger are module-level state created at import; GUI-thread mutation assumed.
 - **Configuration**: `AI_DIFFUSION_ENV` (see Configuration).
-- **Tests**: `tests/test_util.py` covers `batched`, `find_unused_path` and `sanitize_prompt`; the log migration path has no test.
+- **Tests**: `tests/` — `tests/test_util.py` covers `batched`, `find_unused_path` and `sanitize_prompt`; the log migration path has no test.
 - **Caveats**: Nothing in this tree sets `AI_DIFFUSION_ENV`; the stdout branch activates only when a host sets it.
 
 ### Model file catalog
@@ -260,7 +265,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: Hash computation and lookups raise `ValueError` through their callers (LoRA upload path in `ai_lite/backend/client.py`).
 - **Concurrency / resource notes**: Singletons created at import; GUI-thread mutation assumed.
 - **Configuration**: The user data directory path constant; only the LoRA collection is persisted.
-- **Tests**: `tests/test_files.py`.
+- **Tests**: `tests/` — `tests/test_files.py`.
 - **Caveats**: The checkpoints view is server-derived and not persisted; `File` entries from both sources merge by id.
 
 ### Runtime translation
@@ -275,8 +280,8 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: An unreadable settings file warns and keeps `"en"`; an unloadable language file warns and returns the default `Localization`.
 - **Concurrency / resource notes**: GUI thread; tables loaded once per selection change.
 - **Configuration**: `language` (read here from the settings file).
-- **Tests**: None dedicated; the tables under `ai_lite/language/` are generated data.
-- **Caveats**: `scripts/translation.py` never rewrites `ai_lite/language/en.json`; many `Setting` labels are not wrapped in `translate` and stay English.
+- **Tests**: none in `tests/`; the tables under `ai_lite/language/` are generated data.
+- **Caveats**: `scripts/translation.py` never rewrites `ai_lite/language/en.json`.
 
 ### Styles and sampler presets
 
@@ -290,8 +295,8 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: A corrupted style file drops that style with a log line; a corrupted built-in overlay is ignored with a warning.
 - **Concurrency / resource notes**: Single-threaded; style and preset files are read on the GUI thread at startup and on edit.
 - **Configuration**: `show_builtin_styles`, `recent_styles`, `recent_styles_count` (see Configuration).
-- **Tests**: `tests/test_settings.py` (style load/save, built-in overlays and reset), `tests/test_properties.py`.
-- **Caveats**: Style JSON written by this fork is a flat dict of the `StyleSettings` fields; unknown keys in style files are ignored and missing keys take code defaults.
+- **Tests**: `tests/` — `tests/test_settings.py` (style load/save, built-in overlays and reset), `tests/test_properties.py`.
+- **Caveats**: Style JSON is a flat dict of the `StyleSettings` fields; unknown keys in style files are ignored and missing keys take code defaults.
 
 ### Prompt text processing
 
@@ -305,7 +310,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: Unknown LoRA references raise `PluginError`, surfaced as a generation error.
 - **Concurrency / resource notes**: Single-threaded, synchronous.
 - **Configuration**: `prompt_translation` (read by the model layer, which passes the language in here).
-- **Tests**: `tests/test_text.py` (prompt grammar, `<layer:>` processing).
+- **Tests**: `tests/` — `tests/test_text.py` (prompt grammar, `<layer:>` processing).
 - **Caveats**: None.
 
 ### Document model and workspaces
@@ -316,11 +321,11 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Depends on**: `ai_lite/backend/workflow.py`, `ai_lite/backend/api.py`, `ai_lite/backend/client.py`, `ai_lite/model/jobs.py`, `ai_lite/model/region.py`, `ai_lite/model/control.py`, `ai_lite/model/custom_workflow.py`, `ai_lite/model/connection.py`, `ai_lite/document.py`, `ai_lite/layer.py`, `ai_lite/image.py`, `ai_lite/text.py`, `ai_lite/style.py`.
 - **Used by**: `ai_lite/model/root.py`, the workspace widgets in `ai_lite/ui/`, `ai_lite/persistence.py`.
 - **Key data structures**: The `Workspace` enum selecting which UI page and which generate action applies; `JobParams` (created per job, carrying bounds, regions and style/seed metadata); `_layer`, the live `Layer` wrapper of the hidden preview layer, whose id `preview_layer_id` exposes for persistence.
-- **Behavior**: `generate()` maps inputs to a `WorkflowKind` (`generate`, `refine` when strength is below 1 or an edit is in progress, `inpaint`, `refine_region` with a mask), resolves the inpaint mode through `resolve_inpaint_mode`, gathers canvas image and mask, builds region conditioning through `process_regions` (see Regions and control layers), prepares prompts through `workflow.prepare_prompts`, and calls `workflow.prepare`; `enqueue_jobs` creates the `Job`s (seed stepped per item) and submits each through the `Connection`'s client; `handle_message` translates `ClientMessage` events into job state, progress and errors, and a finished job may auto-preview or auto-apply per `generation_finished_action`; result application implements the `apply_behavior` / `apply_region_behavior` matrices with region layer groups and transparency masks; live preview polls and compares prepared inputs, rate-limited by `LiveScheduler`; recording captures frames beside the document and imports them as animation; upscale is simple model upscaling or a tiled diffusion pass over `TileLayout` tiles.
+- **Behavior**: `generate()` maps inputs to a `WorkflowKind` (`generate`, `refine` below full strength or during an edit, `inpaint`, `refine_region` with a mask), resolves the inpaint mode, gathers canvas image and mask, builds region conditioning through `process_regions` (see Regions and control layers), prepares prompts through `prepare_prompts`, and calls `prepare`; `enqueue_jobs` creates the `Job`s (seed stepped per item) and submits each through the `Connection`'s client; `handle_message` translates `ClientMessage` events into job state, progress and errors, and a finished job may auto-preview or auto-apply per `generation_finished_action`; result application implements the `apply_behavior` / `apply_region_behavior` matrices with region layer groups and masks; live preview polls and compares prepared inputs, rate-limited by `LiveScheduler`; recording captures frames beside the document and imports them as animation; upscale is model upscaling or a tiled diffusion pass over `TileLayout` tiles.
 - **Error handling**: Preparation errors are reported through the `error` property (typed `ErrorKind`) and never raised to the caller; job failures arrive as messages and become errors on the model; `_report_errors` wraps the job coroutines. `generate_live` and `RootRegion.create_region` are invoked from `ai_lite/ui/actions.py` without such a wrapper, and `LiveWorkspace.apply_result` asserts its preconditions.
 - **Concurrency / resource notes**: All state mutation on the GUI thread via the event loop; jobs ordered by client-side queueing and server queue order; history images bounded by `settings.history_size` (see Job tracking).
 - **Configuration**: `generation_finished_action`, `apply_behavior`, `apply_region_behavior` and the `_live` variants, `new_seed_after_apply`, the `selection_*` geometry settings, `history_size` (see Configuration).
-- **Tests**: `tests/test_model.py` (state machine, regions-to-conditioning, apply behavior against the mock client); the live generation paths only through `tests/test_workflow.py` against a real server.
+- **Tests**: `tests/` — `tests/test_model.py` (state machine, regions-to-conditioning, apply behavior against the mock client); the live generation paths only through `tests/test_workflow.py` against a real server.
 - **Caveats**: `_get_current_image` excludes control layers whose mode is not part of the image and the preview layer; `edit_mode` can switch to a linked edit style and a separate region set (`edit_regions`), so the active style and regions depend on both.
 
 ### Job tracking
@@ -335,7 +340,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: None of its own; job failures arrive as `ClientEvent.error` messages on the job's stream.
 - **Concurrency / resource notes**: Single-threaded; the in-memory budget is enforced on enqueue and finish.
 - **Configuration**: `history_size` (see Configuration).
-- **Tests**: `tests/test_model.py` (queue transitions and history behavior through the model).
+- **Tests**: `tests/` — `tests/test_model.py` (queue transitions and history behavior through the model).
 - **Caveats**: `JobParams` carries generation metadata copied for display and saving; it is rebuilt from annotations on load.
 
 ### Regions and control layers
@@ -350,7 +355,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: `ControlLayer.to_api` on an unsupported layer raises `PluginError`; unmet control requirements carry an `error_text` shown in the UI; region-less input produces global conditioning.
 - **Concurrency / resource notes**: Region masks are computed from layer pixels on demand on the GUI thread; `LayerManager.updated()` forces a synchronous tree refresh before lookups.
 - **Configuration**: Control presets file, selection padding defaults (see Configuration).
-- **Tests**: `tests/test_model.py` and `tests/test_text.py` (`<layer:>` processing); region mask math is exercised through the model tests.
+- **Tests**: `tests/` — `tests/test_model.py` and `tests/test_text.py` (`<layer:>` processing); region mask math is exercised through the model tests.
 - **Caveats**: `RootRegion.active` follows the Krita active layer, so region state can change from pure canvas actions.
 
 ### Custom workflow workspace
@@ -365,7 +370,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: Invalid graphs are rejected on import with a log line; duplicate parameter names and multiple style-and-prompt nodes surface as `validation_error`, which the model forwards as a warning error.
 - **Concurrency / resource notes**: Parameter collection reads layer pixels on the GUI thread; the live loop is a polling task ended model-side.
 - **Configuration**: None; user workflow files live under the user data directory.
-- **Tests**: `tests/test_custom_workflow.py` builds graphs, parameters and document integration against the mock client.
+- **Tests**: `tests/` — `tests/test_custom_workflow.py` builds graphs, parameters and document integration against the mock client.
 - **Caveats**: Graphs are imported against the connected server's node definitions; node types the server does not have are logged and imported as-is; import stops early and yields a partial graph when an exported node lacks `class_type` or the graph contains a loop, and raises `ValueError` on malformed UI-format input.
 
 ### ComfyUI request protocol
@@ -380,7 +385,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: `to_dict` validates extents against a maximum size parameter before serializing.
 - **Concurrency / resource notes**: Plain data; no locking.
 - **Configuration**: None.
-- **Tests**: `tests/test_api.py` round-trips structures including images.
+- **Tests**: `tests/` — `tests/test_api.py` round-trips structures including images.
 - **Caveats**: Fields with values equal to their defaults are dropped by the serializer, so a non-default value must be representable for round-trips; the debug dump in `ai_lite/backend/comfy_client.py` writes the compiled ComfyUI graph, not this JSON.
 
 ### ComfyUI client
@@ -391,11 +396,11 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Depends on**: `ai_lite/backend/network.py`, vendored `ai_lite/websockets/`, `ai_lite/backend/resources.py`, `ai_lite/backend/comfy_workflow.py`, `ai_lite/backend/workflow.py` (`create`), `ai_lite/files.py`, `ai_lite/image.py`.
 - **Used by**: `ai_lite/model/connection.py`; `ai_lite/model/root.py` constructs probe clients for `autostart`; `tests/test_client.py` and `tests/mock/client.py`.
 - **Key data structures**: `ClientJobQueue` (async FIFO; front-insert serves the `QueueMode.front` setting); `QueuedJob`, the one-slot record of the submitted-but-not-started job; `JobInfo` (client-chosen UUID job id plus the work it carries); the model catalog built by matching server loader-node option lists against the `ai_lite/backend/resources.py` search paths.
-- **Behavior**: `connect()` checks `/system_stats`, probes a websocket connection, fetches `/object_info`, verifies the required custom node packages (hard `MissingResources` unless `check_server_resources` is off), detects optional features by node presence (`TextEncodeMOSSImageEdit`), and catalogs text encoders, VAEs, control nets, model patches, inpaint models and LoRAs; `discover_models()` maps checkpoint and diffusion folders to `Arch`s through the tooling-nodes `api/etn/model_info/{folder}` endpoint, paginated by offset and limit; `enqueue` assigns a UUID job id and an internal worker serializes submission: wait for a free server slot, compile the workflow, upload image inputs content-addressed (by PUT to `api/etn/image/{id}`) and LoRAs only when the server lacks the name (`loras_to_upload`, `api/etn/upload/loras/{id}`), then POST `/prompt`; `listen()` yields `ClientMessage`s from websocket events — progress from node and sample counters, results as binary frames or HTTP fetches by id, execution errors, cached-execution quirks; cancellation deletes from the server queue and reconciles local state.
+- **Behavior**: `connect()` checks `/system_stats`, probes a websocket connection, fetches `/object_info`, checks the required packages (hard `MissingResources` unless `check_server_resources` is off), detects optional features by node presence (`TextEncodeMOSSImageEdit`), and catalogs text encoders, VAEs, control nets, patches, inpaint models and LoRAs; `discover_models()` maps checkpoint and diffusion folders to `Arch`s through the tooling-nodes `api/etn/model_info/{folder}` endpoint, paginated; `enqueue` assigns a UUID job id and an internal worker serializes submission: wait for a free server slot, compile, upload image inputs content-addressed (PUT `api/etn/image/{id}`) and missing LoRAs (`api/etn/upload/loras/{id}`), then POST `/prompt`; `listen()` yields `ClientMessage`s from websocket events — progress from node and sample counters, results as binary frames or HTTP fetches, execution errors, cached-execution quirks; cancellation deletes from the server queue and reconciles local state.
 - **Error handling**: `NetworkError` (`ai_lite/backend/network.py`) carries HTTP status and server error payload; unhandled worker exceptions are reported as `ClientEvent.error` for that job; websocket drops re-enter the connect loop and surface `ClientEvent.disconnected` then `connected`.
 - **Concurrency / resource notes**: Job worker and websocket reader run as asyncio tasks on the plugin loop; one job is submitted while one is active; no threads.
 - **Configuration**: `server_url`, `server_authorization` (bearer token on HTTP and websocket), `check_server_resources`, debug dump flags (see Configuration).
-- **Tests**: `tests/test_client.py` runs live server round-trips only when a ComfyUI server is reachable and skips otherwise; `tests/mock/client.py` covers the interface for model tests.
+- **Tests**: `tests/` — `tests/test_client.py` runs live server round-trips only when a ComfyUI server is reachable and skips otherwise; `tests/mock/client.py` covers the interface for model tests.
 - **Caveats**: The prompt id is supplied by the client and must be echoed by the server; a mismatch is a hard error. Result images may arrive as raw websocket frames or as HTTP downloads depending on node output. Uploaded images and LoRAs are stored server-side by the tooling nodes' endpoints (inferred).
 
 ### Graph builder
@@ -403,14 +408,14 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Location**: `ai_lite/backend/comfy_workflow.py`
 - **Responsibility**: A builder for ComfyUI graph JSON: node inputs and links, image blobs carried in the graph, and import of user graphs from either format.
 - **Public surface**: `ComfyWorkflow`, `Output`, `Input`, `ComfyObjectInfo`, `ComfyRunMode`.
-- **Depends on**: `ai_lite/backend/resources.py` (`Arch`, `ControlMode` for node variants), `ai_lite/image.py`, `ai_lite/settings.py`, `ai_lite/util.py`.
+- **Depends on**: `ai_lite/backend/resources.py` (`Arch`, `ControlMode` for node variants), `ai_lite/image.py`, `ai_lite/util.py`.
 - **Used by**: `ai_lite/backend/workflow.py`, `ai_lite/backend/comfy_client.py`, `ai_lite/model/custom_workflow.py`; `tests/test_comfy_workflow.py`.
 - **Key data structures**: The flat API-format graph dict (node id → `class_type`/`inputs`) plus image blobs; `Output` and `Input` name graph edges; `ComfyObjectInfo` holds the server's node definitions.
 - **Behavior**: `add` performs no validation; `add_default_values` fills missing inputs from the server's `object_info` and logs when a required input has no default; `find` and `find_connected` locate nodes by linear scan; `_add_image_hashed` content-addresses encoded images with `zlib.crc32`; `send_image` ends a graph at `ETN_ReturnImage` in runtime mode and at `ETN_SaveImageCache` in server mode; `import_graph` converts UI-format graphs to API format.
 - **Error handling**: `import_graph` logs and stops early when an exported node lacks `class_type` or the graph contains a loop, returning the partial graph; malformed UI-format input raises `ValueError`; unknown node types or inputs pass through untouched and the server reports them when the graph runs.
 - **Concurrency / resource notes**: Single-threaded; graph building is synchronous and holds no resources beyond the graph dict.
-- **Configuration**: `PerformanceSettings` bounds reach it through the extent planner; the catalog is compile-time data only.
-- **Tests**: `tests/test_comfy_workflow.py` exercises the builder and graph import without a server, against `tests/data/object_info.json`.
+- **Configuration**: None — the builder reads no settings; the run mode and the server's node definitions arrive as arguments.
+- **Tests**: `tests/` — `tests/test_comfy_workflow.py` exercises the builder and graph import without a server, against `tests/data/object_info.json`.
 - **Caveats**: Input names must come from the server's `object_info` or a template workflow; the builder does not validate them against it beyond filling defaults.
 
 ### Extent planning
@@ -418,14 +423,14 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Location**: `ai_lite/backend/resolution.py`
 - **Responsibility**: Deterministic extent planning: the four resolutions of a request from style minimums, performance caps and the kind's scale mode.
 - **Public surface**: `prepare_extent`, `TileLayout`.
-- **Depends on**: `ai_lite/backend/resources.py` (`Arch`).
+- **Depends on**: `ai_lite/backend/api.py`, `ai_lite/backend/resources.py` (`Arch`), `ai_lite/image.py`, `ai_lite/settings.py` (`PerformanceSettings`), `ai_lite/style.py`.
 - **Used by**: `ai_lite/backend/workflow.py`; `tests/test_resolution.py`.
 - **Key data structures**: `TileLayout` describes a tiled-upscale layout with seam overlap; the four extents are returned as a plain tuple consumed by the compiler.
 - **Behavior**: `prepare_extent` computes input, initial, desired and target extents for the kind's scale mode: plain, upscale, refine, upscale plus inpaint (two passes, generating downscaled then upscaling before the final steps), and tiled-upscale layouts.
 - **Error handling**: None of its own; the caller clamps against style minimums and performance caps.
 - **Concurrency / resource notes**: Pure function.
 - **Configuration**: `PerformanceSettings` (max resolution, max pixel count) bound the planner.
-- **Tests**: `tests/test_resolution.py` gates the planner's branches from both sides.
+- **Tests**: `tests/` — `tests/test_resolution.py` gates the planner's branches from both sides.
 - **Caveats**: Extent ordering is a planner convention, not an enforced invariant; `ai_lite/backend/api.py` checks only image blobs and maximum side lengths when serializing.
 
 ### Resource catalog
@@ -440,7 +445,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: None; the catalog is data, and consumers raise on mismatches.
 - **Concurrency / resource notes**: Compile-time data only.
 - **Configuration**: None.
-- **Tests**: None dedicated; the tables are consumed by the client and the compiler and exercised through `tests/test_model.py` and `tests/test_workflow.py`.
+- **Tests**: none in `tests/`; the tables are consumed by the client and the compiler and exercised through `tests/test_model.py` and `tests/test_workflow.py`.
 - **Caveats**: Capability properties on `Arch` are capability ceilings, not server state; server detection belongs to `ai_lite/backend/comfy_client.py`.
 
 ### Workflow compiler
@@ -448,14 +453,14 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Location**: `ai_lite/backend/workflow.py`
 - **Responsibility**: Compile a `WorkflowInput` into a ComfyUI node graph for every supported generation kind, and normalize UI state into a `WorkflowInput` (`prepare`, `prepare_prompts`).
 - **Public surface**: `create` (graph from request), `prepare` (state to request), `prepare_prompts` (text to conditioning), `expand_custom`, `sampling_from_style`, `apply_strength`, `snap_to_percent`.
-- **Depends on**: `ai_lite/backend/api.py`, `ai_lite/backend/comfy_workflow.py`, `ai_lite/backend/resolution.py`, `ai_lite/backend/resources.py`, `ai_lite/backend/client.py` (`ClientModels`), `ai_lite/files.py`, `ai_lite/style.py`, `ai_lite/text.py`, `ai_lite/image.py`, `ai_lite/settings.py`. It imports nothing from `ai_lite/model/`.
+- **Depends on**: `ai_lite/backend/api.py`, `ai_lite/backend/comfy_workflow.py`, `ai_lite/backend/resolution.py`, `ai_lite/backend/resources.py`, `ai_lite/backend/client.py` (`ClientModels`), `ai_lite/files.py`, `ai_lite/style.py`, `ai_lite/text.py`, `ai_lite/image.py`, `ai_lite/settings.py`. It imports nothing from `ai_lite/model/` directly.
 - **Used by**: `ai_lite/backend/comfy_client.py` (`create`), `ai_lite/model/model.py` and `ai_lite/model/custom_workflow.py` (request construction and `prepare_prompts`), `tests/test_workflow.py`.
 - **Key data structures**: `ImageOutput` (image plus mask plus extent with composed scale and crop operations); `Clip`, `Region`, `MiscParams` builder state for multi-conditioning graphs; module-private sampler and scheduler selection helpers.
-- **Behavior**: `prepare` maps style and settings state onto the request: sampler-preset selection with strength-to-steps scaling (clamped below a preset's minimum steps), LoRA merging (style, per-generation and auto LoRAs — sampling-preset, face and same-model edit-adapter), resolution planning through `ai_lite/backend/resolution.py`, server-capability checks, and `prepare_prompts` running the text pipeline into a `ConditioningInput` (region prompts skip the style merge); `create` dispatches on `WorkflowKind` to graph builders sharing pieces: checkpoint and LoRA loading, tiled VAE encode and decode, region conditioning through the `ETN_` area nodes, per-mode control application, edit reference conditioning (`ReferenceLatent` / `ReferenceMultiLatent` on the flux families, model-specific edit encoders elsewhere, edit-adapter LoRAs for same-model edits), inpaint, refine, refine-region, upscale (simple or `TileLayout`-tiled) and control-image graphs, plus the per-kind preparation helpers `create_control_image`, `prepare_upscale_simple` and `prepare_create_control_image`; `expand_custom` fills a user graph's Krita bridge nodes.
+- **Behavior**: `prepare` maps style and settings state onto the request: sampler-preset selection with strength-to-steps scaling (clamped to a preset's minimum steps), LoRA merging (style, per-generation and auto LoRAs — sampling-preset, face and edit-adapter), resolution planning through `ai_lite/backend/resolution.py`, server-capability checks, and `prepare_prompts` running the text pipeline into a `ConditioningInput` (region prompts skip the style merge); `create` dispatches on `WorkflowKind` to per-kind graph builders — inpaint, refine, refine region, upscale (simple or `TileLayout`-tiled), control images and custom graphs — sharing checkpoint and LoRA loading, tiled VAE encode and decode, region conditioning through the `ETN_` area nodes, per-mode control application and edit reference conditioning (`ReferenceLatent` / `ReferenceMultiLatent` on the flux families, model-specific encoders elsewhere, edit-adapter LoRAs for same-model edits); `expand_custom` fills a user graph's Krita bridge nodes.
 - **Error handling**: Missing required nodes are checked at connect time by `ai_lite/backend/comfy_client.py` against the `ai_lite/backend/resources.py` declarations and re-checked at generation start (`_check_server_has_models`, `_check_server_has_loras`, `_check_inpaint_model`), which raise `ValueError`; the model layer logs and reports those as generation errors; the compiler itself asserts on internally inconsistent inputs.
 - **Concurrency / resource notes**: Pure function of inputs; no I/O besides `FileLibrary` lookups.
 - **Configuration**: `color_match` (the only `Setting` `prepare` reads directly; it sets the request field the builder turns into an `INPAINT_ColorMatch` node), performance caps passed in as `PerformanceSettings`, sampler presets from `ai_lite/presets/samplers.json`.
-- **Tests**: `tests/test_workflow.py` runs the full matrix of kinds, archs and models against a real ComfyUI server, writing graph JSON and images to the test results directory; `tests/test_resolution.py` gates the extent planner.
+- **Tests**: `tests/` — `tests/test_workflow.py` runs the full matrix of kinds, archs and models against a real ComfyUI server, writing graph JSON and images to the test results directory; `tests/test_resolution.py` gates the extent planner.
 - **Caveats**: Two-pass graphs generate at the downscaled extent then upscale before the final steps; the request's `initial` extent is what makes that decision reproducible; region conditioning always uses the area-composition custom nodes, with no fallback to single-prompt mode; arch detection is model-name-pattern based in `ai_lite/backend/resources.py`.
 
 ### User interface
@@ -470,8 +475,8 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Error handling**: `model.error` is rendered through `ErrorBox` (`ai_lite/ui/widget.py`); widgets do not catch generation errors themselves, they only display model state, and the welcome page covers the disconnected or no-document case.
 - **Concurrency / resource notes**: All widgets run on the Krita GUI thread; previews and thumbnails are created synchronously from `ai_lite/image.py`; `ai_lite/ui/theme.py` re-reads the icon file on every lookup, with no cache.
 - **Configuration**: Interface settings (language, style visibility, tooltips, history display) are read live; colors are constants derived from the Qt application palette in `ai_lite/ui/theme.py`.
-- **Tests**: None in this tree — the pytest suite covers models, not widgets; `scripts/design.py` with `--exit` builds every widget offscreen as a smoke check and `scripts/uitest.py` drives a script of widget interactions through it.
-- **Caveats**: Widgets connect to model signals on rebinding and must disconnect the old model first — the repeated `model` setter pattern across `ai_lite/ui/` exists for that; the dock keeps all workspace pages alive at once, so hidden pages still receive model signals, and the custom-workflow live loop is ended model-side, not by page visibility.
+- **Tests**: no widget tests in `tests/` — the suite covers models, not widgets; `scripts/design.py` with `--exit` builds every widget offscreen as a smoke check and `scripts/uitest.py` drives a script of widget interactions through it.
+- **Caveats**: Widgets connect to model signals on rebinding and disconnect the old model first — every workspace page's `model` setter does both — the dock keeps all workspace pages alive at once, so hidden pages still receive model signals, and the custom-workflow live loop is ended model-side, not by page visibility.
 
 ### Tooling, gate and packaging
 
@@ -481,12 +486,12 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 - **Depends on**: For the plugin, only what Krita's interpreter provides (`install.py` is stdlib-only); the check tooling depends on the dev dependencies pinned in `requirements.lock`, and `scripts/typeshed/krita.pyi` supplies Krita type stubs for pyright.
 - **Used by**: Humans and CI (`.github/workflows/test.yml`).
 - **Key data structures**: `tests/config.py` defines the test data, fixture-image, result, reference and benchmark directories plus the default checkpoints used by inference tests; `.githooks/config.toml` holds the hygiene policy (commit types, protected branches, line and byte budgets, secret waivers).
-- **Behavior**: `scripts/check.sh` initializes submodules, activates `.venv` (printing the creation command when it is absent), and runs ruff format, ruff check, pyright, `pytest tests --ci` and `scripts/design.py` with `--exit`; every step runs even when one fails and any failure fails the gate; the `scripts/githooks.py` installer sets `core.hooksPath` to `.githooks/` — pre-commit checks the staged range, commit-msg the Conventional Commit subject and author, pre-push refuses force-pushes to protected branches and runs the gate; `scripts/package.py` stages the descriptor, the plugin tree minus caches and `ai_lite/debugpy/`, the license and an HTML manual rendered from `README.md` into `scripts/.package/` and archives a versioned zip; `install.py` symlinks the plugin into Krita's `pykrita` folder; in the harness, `tests/conftest.py` puts the repo root on `sys.path`, sets up Qt and exposes `qtapp`, and `ai_lite/__init__.py` adds `tests/mock/` when no real `krita` is importable.
+- **Behavior**: `scripts/check.sh` initializes submodules, activates `.venv` (printing the creation command when it is absent), and runs ruff format, ruff check, pyright, `pytest tests --ci` and `scripts/design.py` with `--exit`; every step runs even when one fails and any failure fails the gate; the `scripts/githooks.py` installer sets `core.hooksPath` to `.githooks/` — pre-commit checks the staged range, commit-msg the Conventional Commit subject and author, pre-push refuses force-pushes to protected branches and runs the gate; `scripts/package.py` stages the descriptor, the plugin tree minus caches and `ai_lite/debugpy/`, the license and an HTML manual rendered from `README.md` into `scripts/.package/` (generated, gitignored) and archives a versioned zip; `install.py` symlinks the plugin into Krita's `pykrita` folder; in the harness, `tests/conftest.py` puts the repo root on `sys.path`, sets up Qt and exposes `qtapp`, and `ai_lite/__init__.py` adds `tests/mock/` when no real `krita` is importable.
 - **Error handling**: The gate reports every failing step and exits non-zero; hooks print findings and exit non-zero.
 - **Concurrency / resource notes**: `scripts/design.py` keeps a Qt application alive for interactive scripting; test runs are single-process.
 - **Configuration**: `pyproject.toml` pins ruff and pyright behavior and the Python floor; `.githooks/config.toml` is the hygiene policy; `tests/config.py` defines the result paths (the inference server URL comes from `ComfyClient.default_url`).
-- **Tests**: The tooling is checked by being run: the gate exercises `scripts/design.py`, but nothing runs `scripts/package.py`, `scripts/translation.py`, `scripts/doclint.py`, the benchmark scripts or `install.py` automatically.
-- **Caveats**: `requirements.txt` and `requirements.lock` must be edited and regenerated together; the git hooks are per clone and CI does not verify they were installed; `ai_lite/debugpy/` is excluded from the package although it is a submodule in the checkout.
+- **Tests**: the tooling in `scripts/` is checked by being run: the gate exercises `scripts/design.py`, but nothing runs `scripts/package.py`, `scripts/translation.py`, `scripts/doclint.py`, the benchmark scripts or `install.py` automatically.
+- **Caveats**: the git hooks are per clone and CI does not verify they were installed; `ai_lite/debugpy/` is excluded from the package although it is a submodule in the checkout.
 
 ## 6. Data Model and State
 
@@ -494,7 +499,7 @@ Shutdown: Krita's `applicationClosing` signal calls `AIToolsExtension.shutdown()
 
 ```text
 Root (process singleton, ai_lite/model/root.py)
- - Connection (ai_lite/model/connection.py) ─ ComfyClient/MockClient ─ ClientModels (server-derived catalog)
+ - Connection (ai_lite/model/connection.py) ─ ComfyClient ─ ClientModels (server-derived catalog)
  - DocumentModel, one per open Krita document (ai_lite/model/model.py)
     - JobQueue ─ Job ─ JobParams, ImageCollection results (ai_lite/model/jobs.py)
     - RootRegion ─ Region* ─ ControlLayerList ─ ControlLayer* (ai_lite/model/region.py, ai_lite/model/control.py)
@@ -534,7 +539,7 @@ Ownership is a tree with one root, though children hold direct upward references
 
 ### Versioning and migration
 
-The persisted state format writes a `version` constant in `ai_lite/persistence.py`, but loading never consults it; loading is best-effort parsing, and a failure anywhere in the state aborts restoring model state as a whole (warning dialog, then defaults). Deserialization skips unknown keys and applies code-side defaults for missing ones (`ai_lite/model/properties.py`), so older documents keep loading after a model field is renamed. `JobParams.from_dict` in `ai_lite/model/jobs.py` handles one named older shape (job metadata stored without a `metadata` key). Settings enums validate against code-declared members and fall back to defaults with a warning (`ai_lite/settings.py`). Style files likewise fall back per field on invalid values (`ai_lite/style.py`). There is no forward migration: a document saved by a newer build of this fork may silently lose fields when reopened by this one.
+The persisted state format writes a `version` constant in `ai_lite/persistence.py`, but loading never consults it; loading is best-effort parsing, and a failure anywhere in the state aborts restoring model state as a whole (warning dialog, then defaults). Deserialization skips unknown keys and applies code-side defaults for missing ones (`ai_lite/model/properties.py`), so older documents keep loading after a model field is renamed. `JobParams.from_dict` in `ai_lite/model/jobs.py` handles one named older shape (job metadata stored without a `metadata` key). Settings enums validate against code-declared members and fall back to defaults with a warning (`ai_lite/settings.py`). Style files likewise fall back per field on invalid values (`ai_lite/style.py`). There is no forward migration: a document saved by a newer build may silently lose fields when reopened by an older one.
 
 ## 7. Control and Data Flow
 
@@ -586,13 +591,13 @@ The only work off the GUI thread is history-image encoding: when `settings.multi
 | job submit worker | `ai_lite/backend/comfy_client.py` | one per client, serialized |
 | live preview loop | `ai_lite/model/model.py` | while a live workspace is active |
 | custom-workflow live loop | `ai_lite/model/custom_workflow.py` | while custom live mode is on (animation mode runs one job, no loop) |
-| debounced state save | `ai_lite/persistence.py` | short task per change burst |
+| debounced state save | `ai_lite/persistence.py` | one task, writes once per second while changes are recent |
 | history-image encode | `ai_lite/persistence.py` executor | one chained task per finished job |
 | startup probe | `ai_lite/model/root.py` `autostart` | a bounded number of attempts, then gives up |
 
 ### Other threads
 
-No plugin code creates threads (the optionally-vendored `ai_lite/debugpy/` creates its own when active). Vendored code (`ai_lite/websockets/`) uses only the loop's own executor facilities.
+No plugin code creates threads (the optionally-vendored `ai_lite/debugpy/` creates its own when active). Vendored code (`ai_lite/websockets/`) uses only the loop's own executor facilities (inferred).
 
 ### Backpressure, budgets, cancellation
 
@@ -611,7 +616,7 @@ The only network peer. Plain HTTP on `settings.server_url` plus a websocket, bot
 | direction | interface | used for |
 |---|---|---|
 | HTTP GET | `system_stats` | reachability, device and VRAM info (`DeviceInfo`) |
-| HTTP GET | `object_info` | node definitions for graph validation, model option lists, published workflows |
+| HTTP GET | `object_info` | node definitions for the required-package check, feature detection and model option lists |
 | HTTP GET | `api/etn/model_info/{folder}` (paged by `offset` and `limit`) | per-checkpoint metadata → `Arch` detection |
 | HTTP GET | `api/etn/image/{id}`, `api/etn/translate/{lang}/{text}`, `api/etn/languages` | result download when not streamed; prompt translation; translation package list |
 | HTTP PUT | `api/etn/image/{id}` | upload input images (content-addressed) |
@@ -638,11 +643,11 @@ How Krita itself handles annotations, action files and dock widgets is stated fr
 
 ### Filesystem and user data
 
-`ai_lite/util.py` `user_data_dir` resolves to Krita's per-user data directory, or to the gitignored `.appdata/` directory when the mock `krita` is loaded. Everything user-owned and mutable lives under it: the settings file, user styles, sampler and control presets, custom workflow graphs, user prompt tag lists (bundled ones ship read-only in `ai_lite/tags/`), the persisted `FileLibrary` LoRA catalog, and a rotating client log; each path is a constant or argument in the component that owns it (`ai_lite/settings.py`, `ai_lite/style.py`, `ai_lite/model/control.py`, `ai_lite/model/custom_workflow.py`, `ai_lite/files.py`, `ai_lite/util.py`). The plugin directory itself is read-only at runtime, except that generated translations ship inside it under `ai_lite/language/`. Nothing is written into the repository at runtime; server writes go only through the upload endpoints above.
+`ai_lite/util.py` `user_data_dir` resolves to Krita's per-user data directory, or to the gitignored `.appdata/` directory when the mock `krita` is loaded. Everything user-owned and mutable lives under it: the settings file, user styles, sampler and control presets, custom workflow graphs, user prompt tag lists (bundled ones ship read-only in `ai_lite/tags/`), the persisted `FileLibrary` LoRA catalog, and a rotating client log; each path is a constant or argument in the component that owns it (`ai_lite/settings.py`, `ai_lite/style.py`, `ai_lite/model/control.py`, `ai_lite/model/custom_workflow.py`, `ai_lite/files.py`, `ai_lite/util.py`). The plugin directory itself is read-only at runtime, except that generated translations ship inside it under `ai_lite/language/`. Nothing is written into the repository at runtime; server writes go only through the upload endpoints listed in ComfyUI server.
 
-### Non-goals and absent interfaces
+### Non-goals as absent interfaces
 
-No telemetry, no update check, no hosted endpoint, and no model download from the plugin.
+The tree contains no code for the non-goals listed in `AGENTS.md`: no telemetry, no update check, no hosted endpoint, and no model download.
 
 ## 10. Configuration
 
@@ -682,25 +687,28 @@ Every setting is declared as a private `Setting` class attribute (`_name`) on th
 | `prompt_translation` | `ai_lite/model/model.py`, `ai_lite/model/region.py`, `ai_lite/ui/region.py` | `""` | language marker inserted into prompts |
 | `tag_files` | `ai_lite/ui/autocomplete.py` | `[]` | extra autocomplete tag sources |
 | `show_builtin_styles` | `ai_lite/style.py`, `ai_lite/ui/style.py` | `True` | built-in styles in the style list |
-| `recent_styles` | `ai_lite/model/model.py`, `ai_lite/ui/widget.py` | four built-in style JSON paths | seed list for the recent-styles menu |
+| `recent_styles` | `ai_lite/model/model.py`, `ai_lite/ui/widget.py` | the four built-in style paths flux2-klein, z-image-turbo, qwen-edit, qwen (`_recent_styles` in `ai_lite/settings.py`) | seed list for the recent-styles menu |
 | `recent_styles_count` | `ai_lite/model/model.py`, `ai_lite/ui/widget.py` | `4` | recent-styles menu length |
 | `save_image_metadata` | `ai_lite/model/model.py` | `False` | writes A1111-style and XMP metadata on saved images |
 | `save_image_format` | `ai_lite/model/model.py` | `ImageFileFormat.png_small` | encoding of saved and generated images |
 | `save_image_quality_webp` | `ai_lite/model/model.py` | `80` | WebP encoding quality |
 | `save_image_quality_jpeg` | `ai_lite/model/model.py` | `85` | JPEG encoding quality |
-| `save_image_file_name_format` | `ai_lite/model/model.py` | template of document name, job timestamp, job index and prompt | filename template for saved images |
+| `save_image_file_name_format` | `ai_lite/model/model.py` | `"{document_name}-generated-{job_timestamp}-{job_index}-{prompt}"` (declared in `ai_lite/settings.py`) | filename template for saved images |
 | `language` | `ai_lite/localization.py` | `"en"` | translation table loaded at runtime |
 | `document_defaults` | `ai_lite/persistence.py` | `{}` | per-document defaults copied to new documents, written silently |
 | `debug_dump_workflow` | `ai_lite/backend/comfy_client.py` | `False` | writes the compiled graph to the log folder |
 | `KRITA_AI_LITE_DEBUG_IMAGE` (environment) | `ai_lite/settings.py` | unset | feeds `debug_image_folder`; `ai_lite/image.py` `Image.debug_save` writes intermediate PNGs there |
 | `AI_DIFFUSION_ENV` (environment) | `ai_lite/util.py` | unset | value `WORKER` swaps the rotating log file for a stdout handler |
 | `--ci` (pytest flag) | `tests/conftest.py` declares, `tests/workflow_common.py` reads | off | skips the live inference tier |
+| `--exit` (UI harness flag) | `scripts/design.py` declares | off | quit the Qt application after all automation steps |
+| `--script` (UI harness flag) | `scripts/design.py` declares | none | drive the widgets through a Python script defining `run` |
+| `QT_QPA_PLATFORM` (environment) | `scripts/check.sh` and `.github/workflows/test.yml` set it; Qt reads it | unset | offscreen Qt platform for headless test and UI runs |
 
 Not settings, but part of configuration: style JSON files and sampler and control preset files (`ai_lite/styles/`, `ai_lite/presets/`, plus user overrides under the user data directory); custom workflow graphs; the model-identity tables in `ai_lite/backend/resources.py`; the dev-side policies in `.githooks/config.toml` and `pyproject.toml`.
 
 ### Scope rules
 
-Settings are global. Anything a user might want per document is instead a property on `DocumentModel` or a workspace (style, strength, seed, control settings, upscale parameters), persisted in the `.kra` and copied to new documents by `RecentlyUsedSync` (`ai_lite/persistence.py`) according to `document_defaults`. Performance settings are read once per request in `DocumentModel._performance_settings` (`ai_lite/model/model.py`) and passed into `ai_lite/backend/workflow.py` `prepare` explicitly; the only `Setting` `prepare` reads directly is `color_match`. New settings are added by extending `Settings` in code, not by editing the JSON file — the file only holds values for declared settings.
+Settings are global. Anything a user might want per document is instead a property on `DocumentModel` or a workspace (style, strength, seed, control settings, upscale parameters), persisted in the `.kra` and copied to new documents by `RecentlyUsedSync` (`ai_lite/persistence.py`) according to `document_defaults`. Performance settings are read once per request in `DocumentModel._performance_settings` (`ai_lite/model/model.py`) and passed into `ai_lite/backend/workflow.py` `prepare` explicitly; the only `Setting` `prepare` reads directly is `color_match`.
 
 ## 11. Build, Test, and Release
 
@@ -714,7 +722,7 @@ There is no build step: the plugin is the `ai_lite/` directory copied or symlink
 | live inference | `python -m pytest tests/test_workflow.py` and `tests/test_client.py` | a ComfyUI server reachable at `ComfyClient.default_url` with the plugin's models and custom nodes | that compiled graphs actually execute and produce the intended images; graphs and images are written to the gitignored `tests/results/` directory |
 | UI construction | `python scripts/design.py --exit`, or `--script FILE` through `scripts/uitest.py` | a Qt platform plugin | every widget constructs and can be driven by script |
 
-`tests/config.py` fixes the test data, result and reference directories; the `--ci` option declared in `tests/conftest.py` is what skips the live tier (`tests/workflow_common.py` skips its client fixtures when the flag is set). Everything that needs no GPU or server must stay in the hermetic tier; without `--ci`, a missing server makes `tests/test_workflow.py` error, and only `tests/test_client.py` skips when the port is closed. A green hermetic run does not mean generation was verified: the mock client records `WorkflowInput` values without compiling them.
+`tests/config.py` fixes the test data, result and reference directories; the `--ci` option declared in `tests/conftest.py` is what skips the live tier (`tests/workflow_common.py` skips its client fixtures when the flag is set). Everything that needs no GPU or server runs in the hermetic tier; without `--ci`, a missing server makes `tests/test_workflow.py` error, and only `tests/test_client.py` skips when the port is closed. A green hermetic run does not mean generation was verified: the mock client records `WorkflowInput` values without compiling them.
 
 ### The gate
 
@@ -728,7 +736,7 @@ There is no build step: the plugin is the `ai_lite/` directory copied or symlink
 
 ### Errors
 
-Three layers, one direction of travel. Transport failures become `NetworkError` (`ai_lite/backend/network.py`) carrying HTTP status and the server's error body; the client converts those into connection state or a `ClientEvent.error` message for a job. Domain failures raised while preparing a request (`PluginError` from `ai_lite/util.py` — including unknown-LoRA errors from `ai_lite/text.py` — plain `ValueError` and `RuntimeError` from the request checks in `ai_lite/backend/workflow.py`, and `MissingResources` from `ai_lite/backend/client.py` raised when the server lacks required models or nodes) are caught by the `DocumentModel` entry points that start work: a broad handler in `_generate` and the `_report_errors` wrapper around job coroutines in `ai_lite/model/model.py`, reported through `report_error` and rendered by `ErrorBox` (`ai_lite/ui/widget.py`). `MissingResources` is also handled in `ai_lite/model/connection.py` as a connection warning. Krita-facing entry points in `ai_lite/ui/actions.py`, signal handlers and `canvasChanged` either wrap their body or schedule a coroutine whose body handles its errors; `DocumentModel.generate_live` and `RootRegion.create_region` run synchronously from `ai_lite/ui/actions.py` without a wrapper, and `LiveWorkspace.apply_result` asserts its preconditions. UI code reports user errors by message box or error box and never by traceback.
+Three layers, one direction of travel. Transport failures become `NetworkError` (`ai_lite/backend/network.py`) carrying HTTP status and the server's error body; the client converts those into connection state or a `ClientEvent.error` message for a job. Domain failures raised while preparing a request (`PluginError` from `ai_lite/util.py` — including unknown-LoRA errors from `ai_lite/text.py` — plain `ValueError` and `RuntimeError` from the request checks in `ai_lite/backend/workflow.py`, and `MissingResources` from `ai_lite/backend/client.py` raised when the server lacks required models or nodes) are caught by the `DocumentModel` entry points that start work: a broad handler in `_generate` and the `_report_errors` wrapper around job coroutines in `ai_lite/model/model.py`, reported through `report_error` and rendered by `ErrorBox` (`ai_lite/ui/widget.py`). `MissingResources` is also handled in `ai_lite/model/connection.py` as a connection warning. Krita-facing entry points in `ai_lite/ui/actions.py`, signal handlers and `canvasChanged` either wrap their body or schedule a coroutine whose body handles its errors; `DocumentModel.generate_live` and `RootRegion.create_region` run synchronously from `ai_lite/ui/actions.py`, and `LiveWorkspace.apply_result` asserts its preconditions. UI code reports user errors by message box or error box and never by traceback.
 
 ### Logging
 
@@ -736,7 +744,7 @@ One logger, `client_logger` in `ai_lite/util.py`, writing a rotating file under 
 
 ### Translation
 
-Every user-visible string goes through `translate` (imported as `_`) from `ai_lite/localization.py`; English source strings live in the code, and the JSON tables under `ai_lite/language/` are updated from them by `scripts/translation.py`, which merges: translations for strings still present in the source are kept, new strings are added with an empty value, obsolete keys are dropped, and `ai_lite/language/en.json` is never rewritten. A missing key falls back to the English source. `ai_lite/ui/settings.py` also stores the chosen language. Log text is not translated. Many `Setting` labels in `ai_lite/settings.py` are not wrapped in `translate` and stay English after a language change.
+User-visible strings go through `translate` (imported as `_`) from `ai_lite/localization.py`; the `Setting.name` labels in `ai_lite/settings.py` are plain strings and not wrapped, and log text is not translated. English source strings live in the code, and the JSON tables under `ai_lite/language/` are updated from them by `scripts/translation.py`, which merges: translations for strings still present in the source are kept, new strings are added with an empty value, obsolete keys are dropped, and `ai_lite/language/en.json` is never rewritten. A missing key falls back to the English source. `ai_lite/ui/settings.py` also stores the chosen language.
 
 ### Resource lifetime and cleanup
 
@@ -744,7 +752,7 @@ Objects tied to Krita state are held weakly or pruned: `KritaDocument` keeps a w
 
 ### Trust and security
 
-The ComfyUI server is trusted input by construction: it is the user's own machine, configured by them, and the plugin accepts and executes whatever `object_info` says exists, downloads whatever bytes the server returns as images, and runs user-authored graphs whose nodes can do anything the server permits. The only credential handling is the bearer token in `server_authorization`, sent to `server_url` over HTTP or the matching websocket; there is no certificate pinning, no request signing and no sandboxing of custom graphs. User files (settings, styles, LoRA catalog) are plain JSON under the user data directory with no encryption.
+The ComfyUI server is the user's own machine, configured by them: the plugin accepts and executes whatever `object_info` says exists, downloads whatever bytes the server returns as images, and runs user-authored graphs whose nodes can do anything the server permits. The only credential handling is the bearer token in `server_authorization`, sent to `server_url` over HTTP or the matching websocket; there is no certificate pinning, no request signing and no sandboxing of custom graphs. User files (settings, styles, LoRA catalog) are plain JSON under the user data directory with no encryption.
 
 ### Observability
 
@@ -763,7 +771,6 @@ Invariants and constraints that do not read off a single file, with the files th
 - **Two-way Qt binding through a property layer.** `ai_lite/model/properties.py` gives observable properties with change signals, `persist` flags and the `bind` helpers used by widgets; state changes propagate to the UI through it, so UI classes contain almost no business logic.
 - **Large data files ship inside the plugin.** `ai_lite/tags/` holds multi-megabyte tag CSVs for prompt autocomplete (opt-in through `tag_files`) and `ai_lite/language/` holds generated translation JSON; both are part of the package, not downloaded.
 - **The vendored websockets submodule is required at import.** `ai_lite/__init__.py` raises `ImportError` when a plugin tree is loaded without it; `ai_lite/debugpy/` is optional and is excluded from the package.
-- **Shared mutable history data crosses threads.** The history `ImageCollection` encoded by the persistence executor is owned by the model and can be mutated on the GUI thread while the worker runs; the write order is chained, the bytes are not copied (see Concurrency and Execution Model).
 
 Optional path arguments let a caller relocate persistent state away from its default location: `Localization.init` accepts a settings path (`ai_lite/localization.py`), `FileCollection` a database directory (`ai_lite/files.py`), and `WorkflowCollection` a workflows folder (`ai_lite/model/custom_workflow.py`); all three default to the paths under the user data directory.
 
@@ -777,7 +784,6 @@ Optional path arguments let a caller relocate persistent state away from its def
 | Source of claim | Claim | What the code does | Evidence |
 |-----------------|-------|--------------------|----------|
 | `AGENTS.md` | "the backend must never import ui or model" (Boundaries) | `ControlMode.text` in `ai_lite/backend/resources.py` imports `ai_lite/model/control.py` inside the property body to get display labels | `ai_lite/backend/resources.py` (`ControlMode.text`) |
-| `ai_lite/ai_diffusion.action` | the file's entries are the plugin's named commands | `ai_lite/extension.py` creates actions under the `ai_lite_` prefix with empty display text; the `ai_diffusion_*` entries match no created action | `ai_lite/extension.py` (`_create_action`) |
 
 ## 16. Scope and Coverage
 
@@ -794,9 +800,9 @@ Optional path arguments let a caller relocate persistent state away from its def
 | `scripts/` | deep | gate, hooks, packaging, UI harness, doc linters, benchmarks |
 | `docs/` | skimmed | documentation, not code; `docs/README.md` indexes it |
 | `.githooks/`, `.github/` | skimmed | hook shims and CI configuration |
-| `install.py`, `ai_lite.desktop`, root configuration and prose files | skimmed | manifests and prose; `AGENTS.md` and `ai_lite/ai_diffusion.action` are the two sources in Discrepancies Between Prose and Code |
+| `install.py`, `ai_lite.desktop`, root configuration and prose files | skimmed | manifests and prose; `AGENTS.md` is the source in Discrepancies Between Prose and Code |
 
-Unverified and inferred items, also tagged where they appear: Krita pairs a plugin descriptor with an action file of the same basename (inferred) — see Dead or Unwired Code; uploaded images and LoRAs are stored server-side by the tooling nodes' endpoints (inferred) — see ComfyUI client and External Interfaces; Krita's own handling of annotations, action files and dock widgets is stated from this plugin's usage, not verified against Krita's source (inferred) — see External Interfaces.
+Unverified and inferred items, also tagged where they appear: Krita pairs a plugin descriptor with an action file of the same basename (inferred) — see Dead or Unwired Code; uploaded images and LoRAs are stored server-side by the tooling nodes' endpoints (inferred) — see ComfyUI client and External Interfaces; Krita's own handling of annotations, action files and dock widgets is stated from this plugin's usage, not verified against Krita's source (inferred) — see External Interfaces; the vendored `ai_lite/websockets/` package's executor usage is stated from its public surface only (inferred) — see Concurrency and Execution Model.
 
 ## Appendix A: Glossary
 
