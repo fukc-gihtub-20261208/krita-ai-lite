@@ -39,6 +39,8 @@ exclude = [
 ]
 ignore = ["ai_lite/websockets", "ai_lite/debugpy", "krita.pyi"]
 extraPaths = ["scripts/typeshed"]
+venvPath = "."
+venv = ".venv"
 reportMissingModuleSource = false
 typeCheckingMode = "standard"
 
