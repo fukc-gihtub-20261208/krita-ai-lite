@@ -85,7 +85,7 @@ Reason: a permanent fork needs an actually small codebase, not a switchable one.
 
 ## Build, test, check
 
-**Stack.** The dev venv is created with `uv` and uses the same Python version CI does
+**Stack.** The dev venv is a standard `python3 -m venv` on the same Python version CI does
 (`.github/workflows`); the codebase stays compatible with Krita's older interpreter — the floor is
 pinned by `requires-python` and ruff's target version in `pyproject.toml`. Tests: pytest with PyQt6
 offscreen. Lint: ruff. Types: pyright.
@@ -93,7 +93,7 @@ offscreen. Lint: ruff. Types: pyright.
 Setup once per clone, before the first build or test run:
 
 ```sh
-uv venv .venv --python 3.14 && uv pip install -r requirements.lock
+python3 -m venv .venv && .venv/bin/pip install -r requirements.lock
 git submodule update --init
 python3 scripts/githooks.py install
 ```
