@@ -693,7 +693,7 @@ Every setting is declared as a private `Setting` class attribute (`_name`) on th
 | `save_image_format` | `ai_lite/model/model.py` | `ImageFileFormat.png_small` | encoding of saved and generated images |
 | `save_image_quality_webp` | `ai_lite/model/model.py` | `80` | WebP encoding quality |
 | `save_image_quality_jpeg` | `ai_lite/model/model.py` | `85` | JPEG encoding quality |
-| `save_image_file_name_format` | `ai_lite/model/model.py` | `"{document_name}-generated-{job_timestamp}-{job_index}-{prompt}"` (declared in `ai_lite/settings.py`) | filename template for saved images |
+| `save_image_file_name_format` | `ai_lite/model/model.py` | a template of the `document_name`, `job_timestamp`, `job_index` and `prompt` placeholders (literal pattern declared in `ai_lite/settings.py`) | filename template for saved images |
 | `language` | `ai_lite/localization.py` | `"en"` | translation table loaded at runtime |
 | `document_defaults` | `ai_lite/persistence.py` | `{}` | per-document defaults copied to new documents, written silently |
 | `debug_dump_workflow` | `ai_lite/backend/comfy_client.py` | `False` | writes the compiled graph to the log folder |
