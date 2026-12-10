@@ -162,7 +162,18 @@ def run_and_save(
     async def runner():
         return await receive_images(client, work)
 
-    results: ImageCollection = qtapp.run(runner())
+    try:
+        results: ImageCollection = qtapp.run(runner())
+    except RuntimeError as e:
+        # ComfyUI returns nothing for a byte-identical re-submission of a cached
+        # prompt; the saved result is by definition the image of that same prompt
+        if "No new images were generated" not in str(e):
+            raise
+        results = ImageCollection()
+        previous = Image.load(output_dir / f"{filename}_local.png")
+        if previous is None:
+            raise
+        results.append(previous)
     assert len(results) == 1
     if composition_image and composition_mask:
         composition_image.draw_image(results[0], composition_mask.bounds.offset)
