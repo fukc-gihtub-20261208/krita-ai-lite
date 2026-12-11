@@ -1148,6 +1148,53 @@ def test_ideogram46_edit_workflow():
     assert snap["inputs"]["reference"] == resize[0]["inputs"]["input"]
 
 
+def test_ideogram46_t2i_reference_workflow():
+    """The t2i graph with <layer:> references: the tokens become image slots and the layer
+    images condition through ReferenceMultiLatent, while the init latent stays empty noise."""
+    files = FileLibrary(FileCollection(), FileCollection())
+    models = _ideogram_models()
+    style = _ideogram_style()
+    cond = ConditioningInput("The man from <layer:layer1> stands in the snow")
+    cond.control = [ControlInput(ControlMode.reference, Image.create(Extent(64, 64)))]
+    prepared = workflow.prepare_prompts(
+        cond, style, default_seed, Arch.ideogram46, ref_layers={"layer1": 1}, files=files
+    )
+    assert prepared.conditioning.positive == "The man from image 1 stands in the snow"
+    i = workflow.prepare(
+        WorkflowKind.generate,
+        Extent(1024, 1024),
+        prepared.conditioning,
+        style,
+        default_seed,
+        models,
+        files,
+        default_perf,
+    )
+    w = workflow.create(i, models)
+
+    def node_id(cls):
+        return next(k for k, n in w.root.items() if n["class_type"] == cls)
+
+    def all_of(cls):
+        return [n for n in w.root.values() if n["class_type"] == cls]
+
+    resize = all_of("ResizeImageMaskNode")
+    assert len(resize) == 1
+    assert resize[0]["inputs"]["resize_type.multiple"] == 32
+    rml = w.root[node_id("ReferenceMultiLatent")]
+    assert rml["inputs"]["resolution"] == "keep resolution"
+    assert rml["inputs"]["images.image0"] == [node_id("ResizeImageMaskNode"), 0]
+    assert w.root[node_id("BasicGuider")]["inputs"]["conditioning"] == [
+        node_id("ReferenceMultiLatent"),
+        0,
+    ]
+    sampling = w.root[node_id("SamplerCustomAdvanced")]
+    # t2i keeps the noise init latent; the reference steers through conditioning only
+    assert sampling["inputs"]["latent_image"] == [node_id("EmptyFlux2LatentImage"), 0]
+    assert not all_of("VAEEncode")
+    assert w.root[node_id("Ideogram4Scheduler")]["inputs"]["width"] == 1024
+
+
 def test_qwen21_turbo_sampling():
     w = ComfyWorkflow()
     model = w.load_diffusion_model("qwen_image_2.1_turbo_int8_convrot.safetensors")
@@ -1278,7 +1325,7 @@ def test_prepare_wildcards():
     assert result.metadata["regions"][1].get("prompt_eval") is None
 
 
-@pytest.mark.parametrize("arch", [Arch.zimage, Arch.qwen_e_p, Arch.flux3])
+@pytest.mark.parametrize("arch", [Arch.zimage, Arch.qwen_e_p, Arch.flux3, Arch.ideogram46])
 def test_prepare_prompt_layers(arch: Arch):
     files = FileLibrary(FileCollection(), FileCollection())
     mask = Mask.rectangle(Bounds(0, 0, 10, 10), Bounds(0, 0, 10, 10)).to_image()
@@ -1308,6 +1355,11 @@ def test_prepare_prompt_layers(arch: Arch):
         assert (
             result.metadata["prompt_final"]
             == f"prompt <ref_image_0> for <ref_image_1>, {style.style_prompt}"
+        )
+    elif arch is Arch.ideogram46:
+        assert result.conditioning.positive == "prompt image 1 for image 2"
+        assert (
+            result.metadata["prompt_final"] == f"prompt image 1 for image 2, {style.style_prompt}"
         )
     else:
         assert result.conditioning.positive == "prompt Picture 2 for Picture 3"
@@ -1385,6 +1437,22 @@ def test_generate_ideogram(qtapp, client):
         style=default_style(client, Arch.ideogram46),
     )
     result = run_and_save(qtapp, client, job, "test_generate_ideogram")
+    assert result.extent == extent
+
+
+def test_generate_ideogram_reference(qtapp, client):
+    extent = Extent(1024, 1024)
+    ref_image = Image.load(image_dir / "face.webp")
+    prompt = ConditioningInput("a knight in a snowy field, the face from image 1")
+    prompt.control = [ControlInput(ControlMode.reference, ref_image, 1.0)]
+    job = create(
+        WorkflowKind.generate,
+        client,
+        canvas=extent,
+        cond=prompt,
+        style=default_style(client, Arch.ideogram46),
+    )
+    result = run_and_save(qtapp, client, job, "test_generate_ideogram_reference")
     assert result.extent == extent
 
 

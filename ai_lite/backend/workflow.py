@@ -585,18 +585,18 @@ def encode_prompt(
             negative = cond.negative.prepare(w) if cond.negative else ""
             prompt = w.text_encode_moss_edit(clip.model, vae, ref_images, positive, negative)
             return prompt, None  # note: init latent is fully replaced at denoise 1.0
-        elif arch is Arch.ideogram46 and cond.edit_reference:
-            # Ideogram 4.6 edit, official geometry: references are floored to the
-            # 32 px grid, encoded in ReferenceMultiLatent "keep resolution" mode,
-            # and the node's zeroed first-reference latent replaces the empty one;
-            # the plain prompt is what gets encoded (the magic-prompt rewrite is
-            # not ported)
+        elif arch is Arch.ideogram46 and ref_images:
+            # Ideogram 4.6 references, official geometry: floored to the 32 px grid
+            # and encoded in ReferenceMultiLatent "keep resolution" mode; the plain
+            # prompt is what gets encoded (the magic-prompt rewrite is not ported).
+            # In edit mode the node's zeroed first-reference latent replaces the
+            # empty one; in t2i the references steer through conditioning only
             positive = cond.positive.prepare(w, cond.style_prompt)
             resized = [w.resize_to_multiple(i, 32, "lanczos") for i in ref_images]
             prompt, latent = w.reference_multi_latent_edit(
                 w.clip_text_encode(clip.model, positive), vae, resized
             )
-            return prompt, latent
+            return prompt, latent if cond.edit_reference else None
         elif arch is Arch.boogu and ref_images:
             # Boogu edit: references enter the text encoder as VL images and as reference
             # latents of both branches; plain text encoding (as in the t2i template) is
@@ -1526,6 +1526,9 @@ _layer_replace = {
     Arch.qwen2: "<image{}>",
     Arch.fibo2: "<image_{}>",
     Arch.flux3: "<ref_image_{}>",
+    # Ideogram 4.6 refers to reference images by their slot in the prompt
+    # ("the jacket from image 2"), as the official edit template documents
+    Arch.ideogram46: "image {}",
 }
 _control_instructions = {
     ControlMode.style: "Apply the style from {}.",
